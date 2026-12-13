@@ -1,4 +1,5 @@
 // Mijn sets: the list of sets of the signed-in user, grouped by subject.
+import { icon } from './icons.js';
 import { esc } from './ui-common.js';
 import { progressSummary, SUBJECTS } from './sets.js';
 
@@ -15,8 +16,8 @@ export async function render(ctx) {
       <h1 class="grow">Hoi ${esc(ctx.user.name)}!</h1>
     </div>
     <div class="row" style="margin-bottom:16px">
-      <a class="btn" href="#/nieuw">＋ Nieuwe set</a>
-      <a class="btn btn--soft" href="#/nieuw/foto">📷 Set van een foto</a>
+      <a class="btn" href="#/nieuw">${icon('plus', 18)} Nieuwe set</a>
+      <a class="btn btn--soft" href="#/nieuw/foto">${icon('camera', 18)} Set van een foto</a>
     </div>
     ${subjects.length > 1 ? `<div class="row" style="margin-bottom:12px" role="group" aria-label="Filter op vak">
       <button type="button" class="btn btn--small ${filter ? 'btn--ghost' : ''}" data-filter="">Alles</button>
@@ -24,7 +25,7 @@ export async function render(ctx) {
     </div>` : ''}
     ${sets.length ? `<div class="setList">${shown.map(({ s, p }) => tile(s, p)).join('')}</div>` : `
       <div class="panel empty">
-        <p style="font-size:2.5rem;margin:0">📚</p>
+        <p class="bigIcon">${icon('book', 44)}</p>
         <h2>Nog geen sets</h2>
         <p class="muted">Maak een set met woordjes, of maak een foto van de woordenlijst in je boek.</p>
       </div>`}

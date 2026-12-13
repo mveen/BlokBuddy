@@ -1,4 +1,5 @@
 // One set: the three ways to study, the list of cards, edit and delete.
+import { icon } from './icons.js';
 import { esc, speakButton, wireSpeak, twoStep, toast, saveSoon } from './ui-common.js';
 import { normalizeProgress, progressSummary, langLabel } from './sets.js';
 import { formatMark } from './test-engine.js';
@@ -20,14 +21,14 @@ export async function render(ctx, { id }) {
     <h1>${esc(set.title)}</h1>
     <p class="muted small">${total} kaarten · ${esc(langLabel(set.termLang))} – ${esc(langLabel(set.defLang))}${mastered ? ` · ${mastered} van ${total} gekend` : ''}${last ? ` · laatste toets: ${esc(formatMark(last.mark))}` : ''}</p>
     <nav class="modes" aria-label="Oefenen">
-      <a class="mode" href="#/set/${esc(id)}/kaarten"><span class="mode__icon">🃏</span>Kaarten</a>
-      <a class="mode" href="#/set/${esc(id)}/leren"><span class="mode__icon">🎯</span>Leren</a>
-      <a class="mode" href="#/set/${esc(id)}/typen"><span class="mode__icon">⌨️</span>Typen</a>
-      <a class="mode" href="#/set/${esc(id)}/toets"><span class="mode__icon">📝</span>Toets</a>
+      <a class="mode" href="#/set/${esc(id)}/kaarten"><span class="mode__icon">${icon('cards', 28)}</span>Kaarten</a>
+      <a class="mode" href="#/set/${esc(id)}/leren"><span class="mode__icon">${icon('target', 28)}</span>Leren</a>
+      <a class="mode" href="#/set/${esc(id)}/typen"><span class="mode__icon">${icon('keyboard', 28)}</span>Typen</a>
+      <a class="mode" href="#/set/${esc(id)}/toets"><span class="mode__icon">${icon('test', 28)}</span>Toets</a>
     </nav>
     <div class="row" style="margin:16px 0 8px">
       <h2 class="grow" style="margin:0">Kaarten${hard ? ` <span class="tag tag--warn">${hard} lastig</span>` : ''}</h2>
-      <a class="btn btn--ghost btn--small" href="#/set/${esc(id)}/bewerken">✏️ Bewerken</a>
+      <a class="btn btn--ghost btn--small" href="#/set/${esc(id)}/bewerken">${icon('pencil', 16)} Bewerken</a>
     </div>
     <ul class="termList">
       ${set.cards.map(c => `<li class="termRow">

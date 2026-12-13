@@ -1,6 +1,7 @@
 // Make or change a set: title, subject, languages, the cards, and import
 // (from a photo of the book, or from pasted text). Imported rows are shown for
 // checking first; only ticked rows are added.
+import { icon } from './icons.js';
 import { esc, toast, saveSoon } from './ui-common.js';
 import { SUBJECTS, LANGUAGES, SUBJECT_LANG, newSet, newCard, cleanSet, langLabel } from './sets.js';
 import { parseText, looksLikeNoise } from './parse-pairs.js';
@@ -58,14 +59,14 @@ export async function render(ctx, { id, isNew, openImport }) {
 
       <div class="row" style="margin:20px 0 8px">
         <h2 class="grow" style="margin:0">Kaarten <span class="muted small" id="cardCount"></span></h2>
-        <button type="button" class="btn btn--soft btn--small" data-import="photo">📷 Foto</button>
-        <button type="button" class="btn btn--soft btn--small" data-import="text">📋 Tekst plakken</button>
+        <button type="button" class="btn btn--soft btn--small" data-import="photo">${icon('camera', 16)} Foto</button>
+        <button type="button" class="btn btn--soft btn--small" data-import="text">${icon('paste', 16)} Tekst plakken</button>
       </div>
 
       <section class="panel" id="importPanel" hidden></section>
 
       <div class="editRows" id="rows"></div>
-      <button type="button" class="btn btn--ghost btn--block" id="addRow" style="margin-top:10px">＋ Kaart toevoegen</button>
+      <button type="button" class="btn btn--ghost btn--block" id="addRow" style="margin-top:10px">${icon('plus', 18)} Kaart toevoegen</button>
       <p class="muted small">Meer goede antwoorden? Scheid ze met <b>;</b> of <b>/</b>, bijvoorbeeld <i>mooi; knap</i>.</p>
 
       <div class="stickyActions">
@@ -172,7 +173,7 @@ export async function render(ctx, { id, isNew, openImport }) {
         <p class="muted small">Maak een foto van de woordenlijst, recht van boven en goed belicht. De site leest de woorden en de vertaling; jij controleert ze daarna. De foto blijft op dit apparaat.</p>
         <p class="muted small">Talen: <b>${esc(langLabel(set.termLang))}</b> en <b>${esc(langLabel(set.defLang))}</b> (kies ze hierboven goed, dan leest de herkenning beter).</p>
         <div class="dropzone">
-          <label class="btn" for="photoInput" style="display:inline-flex;margin:0">📷 Foto kiezen of maken</label>
+          <label class="btn" for="photoInput" style="display:inline-flex;margin:0">${icon('camera', 18)} Foto kiezen of maken</label>
           <input type="file" id="photoInput" accept="image/*" multiple class="sr">
           <div class="thumbs" id="thumbs"></div>
         </div>

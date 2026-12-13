@@ -1,5 +1,6 @@
 // Kaarten (flashcards): flip, next/previous, shuffle, which side first, and
 // sorting into "ken ik" and "nog lastig" (lastig is saved and can be practised apart).
+import { icon } from './icons.js';
 import { esc, speakButton, wireSpeak, saveSoon } from './ui-common.js';
 import { shuffle } from './learn-engine.js';
 import { loadSet } from './ui-set.js';
@@ -25,8 +26,8 @@ export async function render(ctx, { id }) {
       <div class="row" style="justify-content:space-between">
         <div class="counter" aria-live="polite">${pos + 1} / ${deck.length}</div>
         <div class="row" style="gap:4px">
-          <button type="button" class="btn btn--ghost btn--small" id="shuffle" title="Schudden">🔀 Schudden</button>
-          <button type="button" class="btn btn--ghost btn--small" id="side" title="Welke kant eerst">⇄ Voorkant: ${esc(langLabel(set[front === 'term' ? 'termLang' : 'defLang']))}</button>
+          <button type="button" class="btn btn--ghost btn--small" id="shuffle" title="Schudden">${icon('shuffle', 16)} Schudden</button>
+          <button type="button" class="btn btn--ghost btn--small" id="side" title="Welke kant eerst">${icon('swap', 16)} Voorkant: ${esc(langLabel(set[front === 'term' ? 'termLang' : 'defLang']))}</button>
           ${Object.keys(progress.hard).length ? `<button type="button" class="btn btn--small ${onlyHard ? '' : 'btn--ghost'}" id="onlyHard">★ Alleen lastige</button>` : ''}
         </div>
       </div>
@@ -92,7 +93,7 @@ export async function render(ctx, { id }) {
     ctx.main.innerHTML = `
       <a class="linkBtn" href="#/set/${esc(id)}">← ${esc(set.title)}</a>
       <div class="panel result">
-        <p style="font-size:2.5rem;margin:0">🎉</p>
+        <p class="bigIcon">${icon('check', 48)}</p>
         <h1>Alle kaarten gehad!</h1>
         <p class="muted">${known} ken je · ${again} nog lastig</p>
         <div class="row" style="justify-content:center;margin-top:16px">

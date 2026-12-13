@@ -1,5 +1,6 @@
 // Shared screen helpers: escaping, toast, two-tap confirm, read aloud, accent bar.
 import { accentsFor, insertAtCursor, upper } from './accents.js';
+import { icon } from './icons.js';
 import { LANGUAGES } from './sets.js';
 
 export function esc(s) {
@@ -49,20 +50,31 @@ export function speak(text, lang) {
   if (!canSpeak() || !text) return;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = LANGUAGES[lang]?.speech ?? 'nl-NL';
-  const voice = speechSynthesis.getVoices().find(v => v.lang?.replace('_', '-').toLowerCase().startsWith(u.lang.slice(0, 2).toLowerCase()));
-  if (voice) u.voice = voice;
+  // No own voice choice: the first match on a Mac can be a novelty voice. The
+  // language alone lets the browser use the system's standard voice for it.
   u.rate = 0.9;
-  speechSynthesis.cancel();
-  speechSynthesis.speak(u);
+  // Chrome drops a speak() that comes right after cancel(): only cancel when
+  // something is playing, and then wait a moment.
+  if (speechSynthesis.speaking || speechSynthesis.pending) {
+    speechSynthesis.cancel();
+    setTimeout(() => speechSynthesis.speak(u), 60);
+  } else {
+    speechSynthesis.speak(u);
+  }
 }
 export function speakButton(text, lang, label = 'Voorlezen') {
   if (!canSpeak()) return '';
-  return `<button type="button" class="iconBtn" data-speak="${esc(text)}" data-lang="${esc(lang)}" aria-label="${esc(label)}" title="${esc(label)}">🔊</button>`;
+  return `<button type="button" class="iconBtn" data-speak="${esc(text)}" data-lang="${esc(lang)}" aria-label="${esc(label)}" title="${esc(label)}">${icon('speaker')}</button>`;
 }
-// One listener for every read-aloud button on the page.
-export function wireSpeak(root) {
-  root.addEventListener('click', e => {
-    const b = e.target.closest('[data-speak]');
+// One listener for every read-aloud button, on the whole page, installed once.
+// (Screens used to add their own listener to <main> on every visit; after a few
+// screens one click started and cancelled the voice several times.)
+let speakWired = false;
+export function wireSpeak() {
+  if (speakWired) return;
+  speakWired = true;
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('[data-speak]');
     if (!b) return;
     e.preventDefault();
     e.stopPropagation();
