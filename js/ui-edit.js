@@ -20,6 +20,9 @@ export async function render(ctx, { id, isNew, openImport }) {
   let dirty = false;
   let review = []; // imported rows waiting to be checked
   let photos = [];  // [{ file, url, rotation }]
+  let onPaste = null;
+  const pasteListener = e => onPaste?.(e);
+  document.addEventListener('paste', pasteListener);
 
   const langOptions = sel => Object.entries(LANGUAGES).map(([code, l]) => `<option value="${code}" ${code === sel ? 'selected' : ''}>${esc(l.label)}</option>`).join('');
 
@@ -175,6 +178,7 @@ export async function render(ctx, { id, isNew, openImport }) {
         <div class="dropzone">
           <label class="btn" for="photoInput" style="display:inline-flex;margin:0">${icon('camera', 18)} Foto kiezen of maken</label>
           <input type="file" id="photoInput" accept="image/*" multiple class="sr">
+          <p class="muted small" style="margin:10px 0 0">of sleep een foto hierheen, of plak een schermafbeelding (${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘V' : 'Ctrl+V'})</p>
           <div class="thumbs" id="thumbs"></div>
         </div>
         <div class="row row--end" style="margin-top:10px">
@@ -195,11 +199,28 @@ export async function render(ctx, { id, isNew, openImport }) {
           </figcaption></figure>`).join('');
         ocrBtn.disabled = !photos.length;
       };
-      input.addEventListener('change', () => {
-        for (const file of input.files) photos.push({ file, url: URL.createObjectURL(file), rotation: 0 });
-        input.value = '';
-        drawThumbs();
-      });
+      const addFiles = files => {
+        let added = 0;
+        for (const file of files) {
+          if (!file || !String(file.type).startsWith('image/')) continue;
+          photos.push({ file, url: URL.createObjectURL(file), rotation: 0 });
+          added++;
+        }
+        if (added) drawThumbs();
+        return added;
+      };
+      input.addEventListener('change', () => { addFiles(input.files); input.value = ''; });
+      // Paste a screenshot (Cmd+V / Ctrl+V) while this panel is open.
+      onPaste = e => {
+        if (importPanel.hidden || !importPanel.querySelector('#photoInput')) return;
+        const files = [...(e.clipboardData?.items ?? [])].filter(i => i.kind === 'file').map(i => i.getAsFile());
+        if (addFiles(files)) { e.preventDefault(); toast('Afbeelding geplakt'); }
+      };
+      // Drag and drop a photo onto the box.
+      const zone = importPanel.querySelector('.dropzone');
+      zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('dropzone--over'); });
+      zone.addEventListener('dragleave', () => zone.classList.remove('dropzone--over'));
+      zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('dropzone--over'); addFiles(e.dataTransfer?.files ?? []); });
       thumbs.addEventListener('click', e => {
         const r = e.target.closest('[data-rotate]'), x = e.target.closest('[data-remove]');
         if (r) { const p = photos[+r.dataset.rotate]; p.rotation = (p.rotation + 90) % 360; drawThumbs(); }
@@ -317,6 +338,7 @@ export async function render(ctx, { id, isNew, openImport }) {
   window.addEventListener('beforeunload', beforeUnload);
   return () => {
     window.removeEventListener('beforeunload', beforeUnload);
+    document.removeEventListener('paste', pasteListener);
     photos.forEach(p => URL.revokeObjectURL(p.url));
   };
 }

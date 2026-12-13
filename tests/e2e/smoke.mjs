@@ -201,7 +201,14 @@ async function run(browserType, name, viewport, opts = {}) {
     await pic.close();
     await page.goto(BASE + '#/nieuw/foto');
     await page.waitForSelector('#photoInput', { state: 'attached' });
-    await page.setInputFiles('#photoInput', { name: 'pagina.png', mimeType: 'image/png', buffer: png });
+    // Paste a screenshot from the clipboard (Cmd+V), like on a Mac.
+    await page.evaluate(async (b64) => {
+      const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+      const dt = new DataTransfer();
+      dt.items.add(new File([bytes], 'schermafbeelding.png', { type: 'image/png' }));
+      document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true }));
+    }, png.toString('base64'));
+    await page.waitForSelector('#thumbs img');
     await page.click('#ocrBtn');
     await page.waitForSelector('#reviewRows, #ocrStatus .error', { timeout: 120000 });
     if (await page.locator('#ocrStatus .error').count()) throw new Error('OCR: ' + await page.locator('#ocrStatus').innerText() + ' ' + errors.join(' / '));

@@ -219,3 +219,4 @@ textarea.input { min-height: 140px; resize: vertical; }
 .bigIcon--ok { color: var(--ok); }
 .mode__icon { display: flex; justify-content: center; color: var(--accent); }
 .btn .icon { flex: 0 0 auto; }
+.dropzone--over { border-color: var(--accent); background: var(--accent-soft); }
