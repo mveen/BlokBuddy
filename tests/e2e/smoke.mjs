@@ -201,7 +201,14 @@ async function run(browserType, name, viewport, opts = {}) {
     await pic.close();
     await page.goto(BASE + '#/nieuw/foto');
     await page.waitForSelector('#photoInput', { state: 'attached' });
-    await page.setInputFiles('#photoInput', { name: 'pagina.png', mimeType: 'image/png', buffer: png });
+    // Paste a screenshot from the clipboard (Cmd+V), like on a Mac.
+    await page.evaluate(async (b64) => {
+      const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+      const dt = new DataTransfer();
+      dt.items.add(new File([bytes], 'schermafbeelding.png', { type: 'image/png' }));
+      document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true }));
+    }, png.toString('base64'));
+    await page.waitForSelector('#thumbs img');
     await page.click('#ocrBtn');
     await page.waitForSelector('#reviewRows, #ocrStatus .error', { timeout: 120000 });
     if (await page.locator('#ocrStatus .error').count()) throw new Error('OCR: ' + await page.locator('#ocrStatus').innerText() + ' ' + errors.join(' / '));
@@ -221,11 +228,15 @@ const DEMO_CONFIG = "export const firebaseConfig = { apiKey: 'VUL-IN' };\nexport
 const server = await startServer(PORT, { overrides: { '/js/firebase-config.js': DEMO_CONFIG } });
 try {
   const chromePath = process.env.CHROME_PATH;
-  console.log('chromium laptop');
-  await run(pw.chromium, 'chromium-laptop', { width: 1280, height: 800 }, { executablePath: chromePath, ocr: true });
-  console.log('chromium phone');
-  await run(pw.chromium, 'chromium-phone', { width: 390, height: 844 }, { executablePath: chromePath });
-  if (process.env.WEBKIT === '1') {
+  // ONLY=chromium or ONLY=webkit runs one browser (CI runs them side by side).
+  const only = process.env.ONLY;
+  if (only !== 'webkit') {
+    console.log('chromium laptop');
+    await run(pw.chromium, 'chromium-laptop', { width: 1280, height: 800 }, { executablePath: chromePath, ocr: true });
+    console.log('chromium phone');
+    await run(pw.chromium, 'chromium-phone', { width: 390, height: 844 }, { executablePath: chromePath });
+  }
+  if (only !== 'chromium' && (process.env.WEBKIT === '1' || only === 'webkit')) {
     console.log('webkit phone');
     await run(pw.webkit, 'webkit-phone', { width: 390, height: 844 });
   }

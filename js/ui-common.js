@@ -46,12 +46,34 @@ export function twoStep(button, action, confirmText = 'Zeker weten? Tik nog een 
 
 // Read aloud with the browser's own voice (no internet service involved).
 export function canSpeak() { return 'speechSynthesis' in globalThis; }
+// Voices load late in Chrome; keep the list up to date.
+let voices = [];
+function loadVoices() { try { voices = speechSynthesis.getVoices() || []; } catch { voices = []; } }
+if (canSpeak()) {
+  loadVoices();
+  speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
+}
+// Novelty voices on a Mac (Albert, Bells, Zarvox...) have this voiceURI; real ones
+// are com.apple.voice.* (compact, enhanced or premium).
+const NOVELTY = /com\.apple\.speech\.synthesis\.voice\.|com\.apple\.eloquence\./i;
+export function pickVoice(langTag, list = voices) {
+  const base = langTag.slice(0, 2).toLowerCase();
+  const local = list.filter(v => v.localService && !NOVELTY.test(v.voiceURI || '')
+    && (v.lang || '').replace('_', '-').toLowerCase().startsWith(base));
+  if (!local.length) return null;
+  const exact = local.filter(v => v.lang.replace('_', '-').toLowerCase() === langTag.toLowerCase());
+  const pool = exact.length ? exact : local;
+  const score = v => (v.default ? 4 : 0) + (/premium/i.test(v.voiceURI) ? 3 : /enhanced/i.test(v.voiceURI) ? 2 : 0) + (/com\.apple\.voice\./i.test(v.voiceURI) ? 1 : 0);
+  return pool.slice().sort((a, b) => score(b) - score(a))[0];
+}
 export function speak(text, lang) {
   if (!canSpeak() || !text) return;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = LANGUAGES[lang]?.speech ?? 'nl-NL';
-  // No own voice choice: the first match on a Mac can be a novelty voice. The
-  // language alone lets the browser use the system's standard voice for it.
+  // Use a voice of the computer itself. Without a choice Chrome takes its online
+  // "Google" voice: that sends the word to Google and ends with a tick.
+  const v = pickVoice(u.lang);
+  if (v) u.voice = v;
   u.rate = 0.9;
   // Chrome drops a speak() that comes right after cancel(): only cancel when
   // something is playing, and then wait a moment.
