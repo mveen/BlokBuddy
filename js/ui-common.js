@@ -1,0 +1,177 @@
+// Shared screen helpers: escaping, toast, two-tap confirm, read aloud, accent bar.
+import { accentsFor, insertAtCursor, upper } from './accents.js';
+import { LANGUAGES } from './sets.js';
+
+export function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+export function $(sel, root = document) { return root.querySelector(sel); }
+export function $$(sel, root = document) { return [...root.querySelectorAll(sel)]; }
+
+let toastTimer;
+export function toast(message, { bad = false, ms = 3200 } = {}) {
+  let el = document.getElementById('toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'toast';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.appendChild(el);
+  }
+  el.className = 'toast' + (bad ? ' toast--bad' : '');
+  el.textContent = message;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+}
+
+// A destructive button needs a second tap within 4 seconds.
+export function twoStep(button, action, confirmText = 'Zeker weten? Tik nog een keer') {
+  const original = button.textContent;
+  let armed = false, timer;
+  button.addEventListener('click', async () => {
+    if (!armed) {
+      armed = true;
+      button.classList.add('confirming');
+      button.textContent = confirmText;
+      timer = setTimeout(() => { armed = false; button.classList.remove('confirming'); button.textContent = original; }, 4000);
+      return;
+    }
+    clearTimeout(timer);
+    await action();
+  });
+}
+
+// Read aloud with the browser's own voice (no internet service involved).
+export function canSpeak() { return 'speechSynthesis' in globalThis; }
+export function speak(text, lang) {
+  if (!canSpeak() || !text) return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = LANGUAGES[lang]?.speech ?? 'nl-NL';
+  const voice = speechSynthesis.getVoices().find(v => v.lang?.replace('_', '-').toLowerCase().startsWith(u.lang.slice(0, 2).toLowerCase()));
+  if (voice) u.voice = voice;
+  u.rate = 0.9;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+export function speakButton(text, lang, label = 'Voorlezen') {
+  if (!canSpeak()) return '';
+  return `<button type="button" class="iconBtn" data-speak="${esc(text)}" data-lang="${esc(lang)}" aria-label="${esc(label)}" title="${esc(label)}">🔊</button>`;
+}
+// One listener for every read-aloud button on the page.
+export function wireSpeak(root) {
+  root.addEventListener('click', e => {
+    const b = e.target.closest('[data-speak]');
+    if (!b) return;
+    e.preventDefault();
+    e.stopPropagation();
+    speak(b.dataset.speak, b.dataset.lang);
+  });
+}
+
+// Accent buttons: a row of keys that types the special letters of a language into
+// the field that has focus. Pressing a key keeps the focus in the field (mousedown
+// is cancelled), so the phone keyboard stays open. ⇧ makes the next letter a capital.
+export function accentKeysHtml(lang) {
+  const keys = accentsFor(lang).map(ch => `<button type="button" class="accentKey" data-ch="${esc(ch)}" tabindex="-1" aria-label="${esc(ch)}">${esc(ch)}</button>`).join('');
+  return `<button type="button" class="accentKey accentKey--shift" data-shift tabindex="-1" aria-label="Hoofdletter" title="Hoofdletter">⇧</button>${keys}`;
+}
+
+export function wireAccentKeys(container, getTarget) {
+  let shift = false;
+  const refresh = () => {
+    container.querySelector('[data-shift]')?.classList.toggle('on', shift);
+    container.querySelectorAll('[data-ch]').forEach(b => { b.textContent = shift ? upper(b.dataset.ch) : b.dataset.ch; });
+  };
+  container.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
+  container.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const target = getTarget();
+    if (b.hasAttribute('data-shift')) { shift = !shift; refresh(); target?.focus(); return; }
+    if (!target) return;
+    insertAtCursor(target, shift ? upper(b.dataset.ch) : b.dataset.ch);
+    target.focus();
+    if (shift) { shift = false; refresh(); }
+  });
+}
+
+// A floating accent bar that shows while a field with data-lang has focus.
+let bar;
+let barTarget = null;
+export function installAccentBar() {
+  if (bar) return;
+  bar = document.createElement('div');
+  bar.className = 'accentBar';
+  bar.hidden = true;
+  bar.innerHTML = '<div class="accentBar__in"></div>';
+  document.body.appendChild(bar);
+  const inner = bar.firstElementChild;
+  wireAccentKeys(inner, () => barTarget);
+  // Keep the bar just above the on-screen keyboard of a phone (the visual viewport).
+  const vv = globalThis.visualViewport;
+  const place = () => {
+    if (!vv || bar.hidden) return;
+    const top = vv.offsetTop + vv.height - bar.offsetHeight;
+    bar.style.top = `${Math.max(0, top)}px`;
+    bar.style.bottom = 'auto';
+  };
+  vv?.addEventListener('resize', place);
+  vv?.addEventListener('scroll', place);
+  bar.place = place;
+  document.addEventListener('focusin', e => {
+    const el = e.target;
+    if (el.matches?.('input[data-lang], textarea[data-lang]')) {
+      barTarget = el;
+      const lang = el.dataset.lang;
+      if (inner.dataset.lang !== lang) { inner.innerHTML = accentKeysHtml(lang); inner.dataset.lang = lang; }
+      bar.hidden = false;
+      bar.place();
+    }
+  });
+  document.addEventListener('focusout', () => {
+    setTimeout(() => {
+      const a = document.activeElement;
+      if (!a || !a.matches?.('input[data-lang], textarea[data-lang]')) { bar.hidden = true; barTarget = null; }
+    }, 150);
+  });
+}
+
+// Called on every screen change: a field that was removed does not always send focusout.
+export function hideAccentBar() { if (bar) { bar.hidden = true; barTarget = null; } }
+
+// Saving to Firestore waits for the server; without internet it keeps the change
+// in the offline copy and sends it later. Do not let the screen wait for that.
+export async function saveSoon(promise, ms = 4000) {
+  let timer;
+  const timeout = new Promise(resolve => { timer = setTimeout(() => resolve('later'), ms); });
+  try { return await Promise.race([promise.then(() => 'saved'), timeout]); }
+  finally { clearTimeout(timer); }
+}
+
+// The direction choice for Leren, Typen and Toets: three big options with an arrow,
+// so it is clear what you see and what you type. Values: 'term' (you type the word,
+// e.g. Nederlands -> Frans), 'def' (you type the translation), 'mixed'.
+export function directionLabels(set) {
+  const same = set.termLang === set.defLang;
+  const t = same ? 'Begrip' : langLabelOf(set.termLang);
+  const d = same ? 'Uitleg' : langLabelOf(set.defLang);
+  return {
+    term: { title: `${d} → ${t}`, sub: same ? 'je ziet de uitleg, je geeft het begrip' : `je ziet ${d}, je antwoordt in het ${t}` },
+    def: { title: `${t} → ${d}`, sub: same ? 'je ziet het begrip, je geeft de uitleg' : `je ziet ${t}, je antwoordt in het ${d}` },
+    mixed: { title: 'Door elkaar', sub: 'allebei de richtingen' },
+  };
+}
+function langLabelOf(code) { return LANGUAGES[code]?.label ?? code; }
+
+export function directionFieldset(set, current = 'term') {
+  const labels = directionLabels(set);
+  return `<fieldset class="dirPick">
+    <legend>Richting</legend>
+    ${['term', 'def', 'mixed'].map(v => `<label class="dirPick__opt">
+      <input type="radio" name="dir" value="${v}" ${current === v ? 'checked' : ''}>
+      <span><b>${esc(labels[v].title)}</b><small>${esc(labels[v].sub)}</small></span>
+    </label>`).join('')}
+  </fieldset>`;
+}

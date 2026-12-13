@@ -1,0 +1,61 @@
+name: Testen en publiceren
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Unit tests
+        run: npm test
+      - name: Playwright installeren (buiten de repo)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --no-audit --no-fund playwright@1.63.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium webkit
+      - name: Browsertest (demo-modus, Chromium en WebKit/Safari)
+        run: WEBKIT=1 PLAYWRIGHT_MODULE="$RUNNER_TEMP/pw/node_modules/playwright/index.mjs" node tests/e2e/smoke.mjs
+      - name: Databaseregels testen (Firestore-emulator)
+        run: RULES_TOOLS_DIR="$RUNNER_TEMP/fb" bash scripts/run-rules-tests.sh
+      - name: Inloggen en opslag testen (Firebase-emulator)
+        run: RULES_TOOLS_DIR="$RUNNER_TEMP/fb" PLAYWRIGHT_MODULE="$RUNNER_TEMP/pw/node_modules/playwright/index.mjs" bash scripts/run-firebase-e2e.sh
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Site samenstellen (alleen wat de browser nodig heeft)
+        run: |
+          mkdir _site
+          cp -r index.html manifest.json icon.svg icon-192.png icon-512.png css js vendor _site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

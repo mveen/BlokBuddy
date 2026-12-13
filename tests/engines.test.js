@@ -1,0 +1,142 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createLearnSession, startRound, nextQuestion, answerCurrent, isFinished, roundSummary,
+  choicesFor, promptAndAnswer, ROUND_SIZE, shuffle,
+} from '../js/learn-engine.js';
+import { buildTest, gradeTest, markFor, formatMark } from '../js/test-engine.js';
+
+function seeded(seed = 1) {
+  return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+}
+const cards = Array.from({ length: 10 }, (_, i) => ({ id: `c${i}`, term: `mot${i}`, def: `woord${i}` }));
+
+test('shuffle keeps all items', () => {
+  assert.deepEqual(shuffle([1, 2, 3, 4], seeded()).sort(), [1, 2, 3, 4]);
+});
+
+test('promptAndAnswer directions', () => {
+  assert.deepEqual(promptAndAnswer(cards[0], 'term'), { prompt: 'woord0', answer: 'mot0', answerSide: 'term' });
+  assert.deepEqual(promptAndAnswer(cards[0], 'def'), { prompt: 'mot0', answer: 'woord0', answerSide: 'def' });
+});
+
+test('choices contain the right answer once and no duplicates', () => {
+  const c = choicesFor(cards[3], 'term', cards, seeded(3));
+  assert.equal(c.length, 4);
+  assert.equal(c.filter(x => x === 'mot3').length, 1);
+  assert.equal(new Set(c).size, 4);
+});
+
+test('learn: all correct -> finished after choice + written for every card', () => {
+  const s = createLearnSession(cards, { rnd: seeded(5) });
+  let asked = 0, types = new Set();
+  while (!isFinished(s)) {
+    assert.ok(startRound(s) > 0);
+    let q;
+    while ((q = nextQuestion(s))) { types.add(q.type); answerCurrent(s, true); asked++; }
+  }
+  assert.equal(asked, cards.length * 2);
+  assert.deepEqual([...types].sort(), ['choice', 'written']);
+});
+
+test('learn: round has at most ROUND_SIZE cards', () => {
+  const s = createLearnSession(cards, { rnd: seeded(2) });
+  assert.equal(startRound(s), ROUND_SIZE);
+});
+
+test('learn: a wrong answer comes back in the same round', () => {
+  const s = createLearnSession(cards.slice(0, 3), { rnd: seeded(7) });
+  startRound(s);
+  const first = nextQuestion(s);
+  answerCurrent(s, false);
+  const ids = [];
+  let q;
+  while ((q = nextQuestion(s))) { ids.push(q.card.id); answerCurrent(s, true); }
+  assert.equal(ids[ids.length - 1], first.card.id);
+  assert.equal(roundSummary(s).wrong, 1);
+});
+
+test('learn: wrong typed answer keeps the card from being mastered', () => {
+  const s = createLearnSession(cards.slice(0, 2), { stages: { c0: 1, c1: 2 }, rnd: seeded(1) });
+  startRound(s);
+  const q = nextQuestion(s);
+  assert.equal(q.card.id, 'c0');
+  assert.equal(q.type, 'written');
+  assert.equal(answerCurrent(s, false), 1);
+  assert.equal(isFinished(s), false);
+  nextQuestion(s);
+  assert.equal(answerCurrent(s, true), 2);
+  assert.equal(isFinished(s), true);
+});
+
+test('learn: long answers are self-checked, not typed', () => {
+  const long = [{ id: 'a', term: 'delta', def: 'x'.repeat(80) }, { id: 'b', term: 'polder', def: 'y'.repeat(80) }];
+  const s = createLearnSession(long, { direction: 'def', stages: { a: 1, b: 1 } });
+  startRound(s);
+  assert.equal(nextQuestion(s).type, 'self');
+});
+
+test('learn: a set of one card skips multiple choice', () => {
+  const s = createLearnSession([cards[0]]);
+  startRound(s);
+  assert.equal(nextQuestion(s).type, 'written');
+});
+
+test('learn: cards with an empty side are left out', () => {
+  const s = createLearnSession([...cards.slice(0, 2), { id: 'x', term: 'a', def: '' }]);
+  assert.equal(s.cards.length, 2);
+});
+
+test('test: builds the asked number of questions with mixed types', () => {
+  const qs = buildTest(cards, { count: 6, types: ['written', 'choice', 'truefalse'], rnd: seeded(4) });
+  assert.equal(qs.length, 6);
+  assert.deepEqual([...new Set(qs.map(q => q.type))].sort(), ['choice', 'truefalse', 'written']);
+  assert.equal(new Set(qs.map(q => q.card.id)).size, 6);
+});
+
+test('test: count larger than the set uses every card once', () => {
+  assert.equal(buildTest(cards, { count: 50 }).length, cards.length);
+});
+
+test('test: grading with the strict accent rule', () => {
+  const set = [{ id: '1', term: 'thé', def: 'thee' }, { id: '2', term: 'café', def: 'koffie' }];
+  const qs = buildTest(set, { types: ['written'], direction: 'term', rnd: seeded(9) });
+  const answers = {};
+  for (const q of qs) answers[q.n] = q.answer === 'thé' ? 'the' : 'café';
+  const g = gradeTest(qs, answers);
+  assert.equal(g.right, 1);
+  assert.equal(g.total, 2);
+  assert.equal(g.mark, 5.5);
+  const wrong = g.results.find(r => !r.correct);
+  assert.equal(wrong.check.accentOnly, true);
+});
+
+test('test: true/false grading', () => {
+  const qs = buildTest(cards, { count: 4, types: ['truefalse'], rnd: seeded(11) });
+  const answers = Object.fromEntries(qs.map(q => [q.n, q.truth]));
+  assert.equal(gradeTest(qs, answers).mark, 10);
+  for (const q of qs) assert.equal(q.truth, q.shown === q.answer);
+});
+
+test('test: choice grading and unanswered', () => {
+  const qs = buildTest(cards, { count: 2, types: ['choice'], rnd: seeded(12) });
+  const g = gradeTest(qs, { 1: qs[0].answer });
+  assert.equal(g.right, 1);
+});
+
+test('mark', () => {
+  assert.equal(markFor(0, 10), 1);
+  assert.equal(markFor(10, 10), 10);
+  assert.equal(markFor(7, 10), 7.3);
+  assert.equal(formatMark(7.3), '7,3');
+  assert.equal(formatMark(10), '10,0');
+});
+
+test('learn typeOnly: no multiple choice, one typed answer masters a card', () => {
+  const s = createLearnSession(cards.slice(0, 4), { typeOnly: true, rnd: seeded(3) });
+  startRound(s);
+  let q, n = 0;
+  while ((q = nextQuestion(s))) { assert.equal(q.type, 'written'); answerCurrent(s, true); n++; }
+  assert.equal(n, 4);
+  assert.equal(isFinished(s), true);
+});

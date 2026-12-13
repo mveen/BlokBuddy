@@ -1,0 +1,32 @@
+rules_version = '2';
+// Studiesupport: every signed-in user has an own space below users/{uid}/.
+// Nobody can read or change the space of someone else. There is nothing else in
+// the database. Paste this in the Firebase console: Firestore Database -> Rules -> Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // A set: title, subject, languages and at most 500 cards.
+    match /users/{uid}/sets/{setId} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.id == setId
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 120
+        && request.resource.data.cards is list
+        && request.resource.data.cards.size() <= 500;
+    }
+
+    // Progress per set: which cards are known, which are hard, the last mark.
+    match /users/{uid}/progress/{setId} {
+      allow read, write: if isOwner(uid);
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

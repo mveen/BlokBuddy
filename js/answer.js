@@ -1,0 +1,114 @@
+// Checking a typed answer. Pure functions, no DOM.
+//
+// The rule (owner, 2026-12-13): an answer is only right when it is 100% exact,
+// accents (diacritics) included. Only these differences are forgiven, because they
+// are not visible or not typed on purpose:
+//   - spaces at the start/end and double spaces;
+//   - the kind of apostrophe or quote (phones type ’ instead of ');
+//   - the Unicode form of a letter (é as one character or as e + accent);
+//   - upper/lower case, unless the set says case counts (German nouns).
+// Several correct answers can be given in the card, separated by " / " or ";".
+
+const APOSTROPHES = /[‘’‚‛ʼ`´′]/g;
+const QUOTES = /[“”„‟«»″]/g;
+const DASHES = /[‐‑‒–—−]/g;
+
+export function normalizeAnswer(s, { caseSensitive = false } = {}) {
+  let out = String(s ?? '').normalize('NFC')
+    .replace(APOSTROPHES, "'")
+    .replace(QUOTES, '"')
+    .replace(DASHES, '-')
+    .replace(/ /g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/\s*'\s*/g, "'")   // "l' homme" and "l'homme" are the same answer
+    .trim();
+  if (!caseSensitive) out = out.toLocaleLowerCase('fr');
+  return out;
+}
+
+export function stripAccents(s) {
+  return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/œ/g, 'oe').replace(/Œ/g, 'OE').replace(/æ/g, 'ae').replace(/Æ/g, 'AE').replace(/ß/g, 'ss');
+}
+
+// The answers that count as right for a card text: the whole text, and every part
+// between " / " or ";". Parts that are empty are ignored.
+export function acceptedAnswers(expected) {
+  const whole = String(expected ?? '').trim();
+  const parts = [];
+  for (const piece of whole.split(';').map(p => p.trim()).filter(Boolean)) {
+    const slash = piece.split('/').map(p => p.trim());
+    // "son/sa" means either; "km/h" is one answer (a part of one letter is no answer).
+    if (slash.length > 1 && slash.every(p => [...p].length >= 2)) parts.push(...slash);
+    else parts.push(piece);
+  }
+  return [...new Set([whole, ...parts])].filter(Boolean);
+}
+
+// Result: { correct, accentOnly, caseOnly, closest }
+//   accentOnly: wrong, but only the accents differ (the feedback says so)
+//   caseOnly:   wrong only because case counts in this set
+//   closest:    the accepted answer closest to what was typed (to show the difference)
+export function checkAnswer(typed, expected, { caseSensitive = false } = {}) {
+  const t = normalizeAnswer(typed, { caseSensitive });
+  const options = acceptedAnswers(expected);
+  const result = { correct: false, accentOnly: false, caseOnly: false, closest: options[0] ?? '' };
+  if (!t) return result;
+  for (const opt of options) {
+    if (normalizeAnswer(opt, { caseSensitive }) === t) return { ...result, correct: true, closest: opt };
+  }
+  for (const opt of options) {
+    const o = normalizeAnswer(opt, { caseSensitive });
+    if (caseSensitive && normalizeAnswer(opt) === normalizeAnswer(typed)) return { ...result, caseOnly: true, closest: opt };
+    if (stripAccents(o) === stripAccents(t)) return { ...result, accentOnly: true, closest: opt };
+  }
+  let best = options[0] ?? '', bestScore = -1;
+  for (const opt of options) {
+    const score = lcsLength(normalizeAnswer(opt, { caseSensitive }), t);
+    if (score > bestScore) { best = opt; bestScore = score; }
+  }
+  return { ...result, closest: best };
+}
+
+function lcsLength(a, b) {
+  const A = [...a], B = [...b];
+  let prev = new Array(B.length + 1).fill(0);
+  for (let i = 1; i <= A.length; i++) {
+    const cur = [0];
+    for (let j = 1; j <= B.length; j++) {
+      cur[j] = A[i - 1] === B[j - 1] ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]);
+    }
+    prev = cur;
+  }
+  return prev[B.length];
+}
+
+// Marks the letters of `expected` that the pupil got wrong or left out, so the
+// feedback can show exactly where the mistake is (an accent, a letter).
+// Returns [{ text, ok }] segments of the expected answer.
+export function diffExpected(typed, expected) {
+  const A = [...String(expected)];
+  const B = [...normalizeAnswer(typed, { caseSensitive: true })];
+  const eq = (x, y) => x === y || x.toLocaleLowerCase('fr') === y.toLocaleLowerCase('fr');
+  const n = A.length, m = B.length;
+  const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = eq(A[i], B[j]) ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const marks = [];
+  let i = 0, j = 0;
+  while (i < n) {
+    if (j < m && eq(A[i], B[j])) { marks.push(true); i++; j++; }
+    else if (j < m && dp[i][j + 1] >= dp[i + 1][j]) { j++; }
+    else { marks.push(false); i++; }
+  }
+  const segs = [];
+  A.forEach((ch, k) => {
+    const ok = marks[k] || /\s/.test(ch);
+    const last = segs[segs.length - 1];
+    if (last && last.ok === ok) last.text += ch; else segs.push({ text: ch, ok });
+  });
+  return segs;
+}

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>BlokBuddy</title>
+  <meta name="description" content="Woordjes en begrippen leren met kaarten, leren en toetsen.">
+  <meta name="theme-color" content="#4255ff">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="top">
+    <div class="top__in">
+      <a class="top__brand" href="#/"><span class="top__logo" aria-hidden="true">B</span>BlokBuddy</a>
+      <span class="top__spacer"></span>
+      <span id="topUser" class="row"></span>
+    </div>
+    <div class="demoBar" id="demoBar" hidden>Demo-modus: alles blijft op dit apparaat. Echte accounts komen er zodra Firebase is ingesteld.</div>
+  </header>
+  <main id="main"><p class="muted"><span class="spinner"></span> Laden…</p></main>
+  <noscript><p style="padding:16px">Zet JavaScript aan om deze site te gebruiken.</p></noscript>
+  <script type="module">
+    import { start } from './js/app.js';
+    start();
+  </script>
+</body>
+</html>
