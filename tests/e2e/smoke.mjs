@@ -171,6 +171,12 @@ async function run(browserType, name, viewport, opts = {}) {
   const mark = await page.locator('.big').innerText();
   assert.equal(mark, wrongOnPurpose ? '8,2' : '10,0');
   step(`mark ${mark}`);
+  // Every question is listed: right ones green, the wrong one red.
+  assert.equal(await page.locator('#resultList > li').count(), 5);
+  assert.equal(await page.locator('#resultList .feedback--ok').count(), 4);
+  assert.equal(await page.locator('#resultList .feedback--bad').count(), 1);
+  await page.check('#onlyWrong');
+  assert.equal(await page.locator('#resultList > li:visible').count(), 1);
 
   if (opts.ocr) {
     step('photo recognition');

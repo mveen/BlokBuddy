@@ -137,19 +137,40 @@ export async function render(ctx, { id }) {
           <button type="button" class="btn btn--ghost" id="newTest">Nieuwe toets</button>
         </div>
       </div>
-      ${wrong.length ? '<h2>Dit ging fout</h2>' : ''}
-      <ol class="qList">${wrong.map(r => resultHtml(r)).join('')}</ol>
+      <div class="row" style="margin-top:20px">
+        <h2 class="grow" style="margin:0">Alle vragen</h2>
+        ${wrong.length && wrong.length < graded.total ? '<label class="check small"><input type="checkbox" id="onlyWrong"> Alleen de foute</label>' : ''}
+      </div>
+      <ol class="qList" id="resultList">${graded.results.map(r => resultHtml(r)).join('')}</ol>
       ${wrong.length ? '<p class="muted small">Foute woorden zijn gemarkeerd als lastig (★), zodat je ze apart kunt oefenen.</p>' : ''}`;
     ctx.main.querySelector('#retryWrong')?.addEventListener('click', () => { onlyCards = wrong.map(r => r.q.card); drawSetup(); });
     ctx.main.querySelector('#newTest').addEventListener('click', () => { onlyCards = null; drawSetup(); });
+    ctx.main.querySelector('#onlyWrong')?.addEventListener('change', e => {
+      ctx.main.querySelectorAll('#resultList > li.isRight').forEach(li => { li.hidden = e.target.checked; });
+    });
   };
 
-  const resultHtml = ({ q, given, check }) => {
+  // One question in the result: green with ✓ when right, red with ✗ when wrong.
+  const resultHtml = ({ q, given, correct, check }) => {
+    const box = (ok, inner) => `<div class="feedback ${ok ? 'feedback--ok' : 'feedback--bad'}">${inner}</div>`;
+    const title = ok => `<div class="feedback__title">${ok ? '✓ Goed' : '✗ Niet goed'}</div>`;
     let detail;
-    if (q.type === 'written') detail = feedbackHtml(given ?? '', q.answer, check);
-    else if (q.type === 'choice') detail = `<div class="feedback feedback--bad"><div class="small">${given === undefined ? 'Niet ingevuld.' : `Jij koos: <s>${esc(given)}</s>`}</div><div class="small">Goed antwoord: <b>${esc(q.answer)}</b></div></div>`;
-    else detail = `<div class="feedback feedback--bad"><div class="small">"${esc(q.shown)}" is ${q.truth ? '<b>wel</b>' : '<b>niet</b>'} goed. Goed antwoord: <b>${esc(q.answer)}</b></div></div>`;
-    return `<li><div class="question"><div class="question__prompt"><span><span class="qNum">${q.n}.</span>${esc(q.prompt)}</span></div>${detail}</div></li>`;
+    if (q.type === 'written') {
+      detail = correct
+        ? box(true, `${title(true)}<div class="small">Jij typte: <b>${esc(given)}</b></div>`)
+        : feedbackHtml(given ?? '', q.answer, check);
+    } else if (q.type === 'choice') {
+      detail = correct
+        ? box(true, `${title(true)}<div class="small">Jij koos: <b>${esc(given)}</b></div>`)
+        : box(false, `${title(false)}<div class="small">${given === undefined ? 'Niet ingevuld.' : `Jij koos: <s>${esc(given)}</s>`}</div><div class="small">Goed antwoord: <b>${esc(q.answer)}</b></div>`);
+    } else {
+      const said = given === undefined ? 'niets ingevuld' : given ? '"Waar"' : '"Niet waar"';
+      const truth = q.truth
+        ? `"${esc(q.shown)}" is de goede vertaling, dus het antwoord was <b>Waar</b>.`
+        : `"${esc(q.shown)}" is niet de goede vertaling (dat is <b>${esc(q.answer)}</b>), dus het antwoord was <b>Niet waar</b>.`;
+      detail = box(correct, `${title(correct)}<div class="small">Jij zei: ${said}.</div><div class="small">${truth}</div>`);
+    }
+    return `<li class="${correct ? 'isRight' : 'isWrong'}"><div class="question"><div class="question__prompt"><span><span class="qNum">${q.n}.</span>${esc(q.prompt)}</span></div>${detail}</div></li>`;
   };
 
   drawSetup();
