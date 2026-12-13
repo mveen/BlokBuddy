@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tools="${RULES_TOOLS_DIR:-$(mktemp -d)}"
+mkdir -p "$tools"
 if [ ! -d "$tools/node_modules/firebase-tools" ]; then
   (cd "$tools" && npm init -y >/dev/null && npm install --no-audit --no-fund firebase-tools@15.36.0)
 fi
