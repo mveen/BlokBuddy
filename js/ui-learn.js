@@ -1,7 +1,7 @@
 // Leren: rounds of questions, from multiple choice to typing the answer yourself.
 import { esc, speakButton, wireSpeak, saveSoon, accentKeysHtml, wireAccentKeys, directionFieldset } from './ui-common.js';
 import {
-  createLearnSession, startRound, nextQuestion, answerCurrent, isFinished, roundSummary, masteredCount,
+  createLearnSession, startRound, nextQuestion, answerCurrent, isFinished, roundSummary, masteredCount, familiarCount,
 } from './learn-engine.js';
 import { checkAnswer, diffExpected } from './answer.js';
 import { loadSet } from './ui-set.js';
@@ -48,11 +48,22 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false }) {
     saveTimer = setTimeout(flush, 400);
   };
 
+  // Progress: "gekend" (typed right) in green, "bijna" (multiple choice right, still
+  // to type) in light green, so every right answer is visible straight away.
   const header = () => {
-    const done = masteredCount(session), total = session.cards.length;
+    const done = masteredCount(session), half = familiarCount(session), total = session.cards.length;
+    const pct = n => (total ? (n / total) * 100 : 0);
     return `<a class="linkBtn" href="#/set/${esc(id)}">← ${esc(set.title)}</a>
-      <div class="progress"><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><span style="width:${total ? (done / total) * 100 : 0}%"></span></div>
-      <span class="small muted">${done}/${total} gekend</span></div>`;
+      <div class="progress"><div class="bar bar--two" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="${done} gekend, ${half} bijna">
+        <span style="width:${pct(done)}%"></span><span class="bar__half" style="width:${pct(half)}%"></span></div>
+      <span class="small muted" id="progressText">${half ? `<b class="halfDot">${half} bijna</b> · ` : ''}${done}/${total} gekend</span></div>`;
+  };
+  const refreshHeader = () => {
+    const old = ctx.main.querySelector('.progress');
+    if (!old) return;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = header();
+    old.replaceWith(tmp.querySelector('.progress'));
   };
 
   // ---- Setup -------------------------------------------------------------------
@@ -114,12 +125,13 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false }) {
   };
 
   const after = (q, correct, feedbackHtmlStr) => {
-    answerCurrent(session, correct);
+    const stage = answerCurrent(session, correct);
     saveStages();
+    refreshHeader();
     const fb = ctx.main.querySelector('#feedback');
     if (correct) {
-      fb.innerHTML = `<div class="feedback feedback--ok" role="status"><div class="feedback__title">✓ Goed zo!</div></div>`;
-      const t = setTimeout(drawQuestion, 900);
+      fb.innerHTML = `<div class="feedback feedback--ok" role="status"><div class="feedback__title">✓ Goed zo!</div>${q.type === 'choice' && stage < 2 ? '<div class="small">Straks typ je dit woord zelf; dan telt hij als gekend.</div>' : ''}</div>`;
+      const t = setTimeout(drawQuestion, q.type === 'choice' && stage < 2 ? 1500 : 900);
       setKeyHandler(e => { if (e.key === 'Enter') { clearTimeout(t); e.preventDefault(); drawQuestion(); } });
       return;
     }

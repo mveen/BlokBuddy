@@ -100,6 +100,8 @@ async function run(browserType, name, viewport, opts = {}) {
     if (await page.locator('.choice').count()) {
       await page.locator('.choice', { hasText: answer }).first().click();
       await page.waitForSelector('.feedback--ok');
+      // A right multiple choice answer shows at once in the progress ("bijna").
+      assert.match(await page.locator('#progressText').innerText(), /\d+ bijna/);
     } else {
       if (!sawAccentFeedback && /[éçœê]/.test(answer)) {
         // First a wrong accent: must be wrong, with the accent hint.
@@ -169,6 +171,12 @@ async function run(browserType, name, viewport, opts = {}) {
   const mark = await page.locator('.big').innerText();
   assert.equal(mark, wrongOnPurpose ? '8,2' : '10,0');
   step(`mark ${mark}`);
+  // Every question is listed: right ones green, the wrong one red.
+  assert.equal(await page.locator('#resultList > li').count(), 5);
+  assert.equal(await page.locator('#resultList .feedback--ok').count(), 4);
+  assert.equal(await page.locator('#resultList .feedback--bad').count(), 1);
+  await page.check('#onlyWrong');
+  assert.equal(await page.locator('#resultList > li:visible').count(), 1);
 
   if (opts.ocr) {
     step('photo recognition');
