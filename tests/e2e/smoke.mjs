@@ -196,7 +196,9 @@ async function run(browserType, name, viewport, opts = {}) {
   await browser.close();
 }
 
-const server = await startServer(PORT);
+// Always demo mode here, whatever js/firebase-config.js says (the real project is not touched).
+const DEMO_CONFIG = "export const firebaseConfig = { apiKey: 'VUL-IN' };\nexport const loginDomain = 'blokbuddy.invalid';\nexport const emulator = null;\n";
+const server = await startServer(PORT, { overrides: { '/js/firebase-config.js': DEMO_CONFIG } });
 try {
   const chromePath = process.env.CHROME_PATH;
   console.log('chromium laptop');
