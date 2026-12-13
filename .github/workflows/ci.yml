@@ -15,10 +15,17 @@ concurrency:
   group: pages-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  PLAYWRIGHT_VERSION: 1.63.0
+  # Tools live outside the repo; cached between runs so they are not downloaded every time.
+  RULES_TOOLS_DIR: ${{ github.workspace }}/../fbtools
+  PW_DIR: ${{ github.workspace }}/../pw
+
 jobs:
-  test:
+  # Unit tests, database rules and login/storage against the Firebase emulator.
+  firebase:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,20 +37,56 @@ jobs:
           java-version: 21
       - name: Unit tests
         run: npm test
-      - name: Playwright installeren (buiten de repo)
-        run: |
-          npm install --prefix "$RUNNER_TEMP/pw" --no-audit --no-fund playwright@1.63.0
-          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium webkit
-      - name: Browsertest (demo-modus, Chromium en WebKit/Safari)
-        run: WEBKIT=1 PLAYWRIGHT_MODULE="$RUNNER_TEMP/pw/node_modules/playwright/index.mjs" node tests/e2e/smoke.mjs
+      - name: Firebase-tools en emulator uit de cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.RULES_TOOLS_DIR }}
+            ~/.cache/firebase/emulators
+          key: fbtools-${{ runner.os }}-${{ hashFiles('scripts/run-rules-tests.sh', 'scripts/run-firebase-e2e.sh') }}
+      - name: Playwright (alleen de module; de browser is de Chrome van de runner)
+        run: npm install --prefix "$PW_DIR" --no-audit --no-fund playwright@$PLAYWRIGHT_VERSION
       - name: Databaseregels testen (Firestore-emulator)
-        run: RULES_TOOLS_DIR="$RUNNER_TEMP/fb" bash scripts/run-rules-tests.sh
+        run: bash scripts/run-rules-tests.sh
       - name: Inloggen en opslag testen (Firebase-emulator)
-        run: RULES_TOOLS_DIR="$RUNNER_TEMP/fb" PLAYWRIGHT_MODULE="$RUNNER_TEMP/pw/node_modules/playwright/index.mjs" bash scripts/run-firebase-e2e.sh
+        run: CHROME_PATH="$(which google-chrome)" PLAYWRIGHT_MODULE="$PW_DIR/node_modules/playwright/index.mjs" bash scripts/run-firebase-e2e.sh
+
+  # Browser test in demo mode; Chromium and WebKit (Safari) run side by side.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Playwright installeren (buiten de repo)
+        run: npm install --prefix "$PW_DIR" --no-audit --no-fund playwright@$PLAYWRIGHT_VERSION
+      - name: WebKit uit de cache
+        if: matrix.browser == 'webkit'
+        id: pwcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-webkit-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
+      - name: WebKit installeren
+        if: matrix.browser == 'webkit' && steps.pwcache.outputs.cache-hit != 'true'
+        run: '"$PW_DIR/node_modules/.bin/playwright" install webkit'
+      - name: Systeembibliotheken voor WebKit
+        if: matrix.browser == 'webkit'
+        run: '"$PW_DIR/node_modules/.bin/playwright" install-deps webkit'
+      - name: Browsertest (demo-modus)
+        run: |
+          if [ "${{ matrix.browser }}" = chromium ]; then export CHROME_PATH="$(which google-chrome)"; fi
+          ONLY=${{ matrix.browser }} PLAYWRIGHT_MODULE="$PW_DIR/node_modules/playwright/index.mjs" node tests/e2e/smoke.mjs
 
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: test
+    needs: [firebase, browser]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

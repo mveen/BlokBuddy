@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { pickVoice } from '../js/ui-common.js';
+
+const v = (name, lang, localService, voiceURI, def = false) => ({ name, lang, localService, voiceURI, default: def });
+const MAC_CHROME = [
+  v('Google français', 'fr-FR', false, 'Google français'),
+  v('Albert', 'en-US', true, 'com.apple.speech.synthesis.voice.Albert'),
+  v('Jacques', 'fr-FR', true, 'com.apple.eloquence.fr-FR.Jacques'),
+  v('Thomas', 'fr-FR', true, 'com.apple.voice.compact.fr-FR.Thomas'),
+  v('Amélie', 'fr-CA', true, 'com.apple.voice.compact.fr-CA.Amelie'),
+  v('Xander', 'nl-NL', true, 'com.apple.voice.compact.nl-NL.Xander'),
+  v('Daniel', 'en-GB', true, 'com.apple.voice.compact.en-GB.Daniel'),
+];
+
+test('picks a local standard voice, never the online Google voice', () => {
+  assert.equal(pickVoice('fr-FR', MAC_CHROME).name, 'Thomas');
+  assert.equal(pickVoice('nl-NL', MAC_CHROME).name, 'Xander');
+  assert.equal(pickVoice('en-GB', MAC_CHROME).name, 'Daniel');
+});
+test('no novelty voices', () => {
+  assert.equal(pickVoice('en-US', MAC_CHROME).name, 'Daniel');
+  assert.equal(pickVoice('en-US', MAC_CHROME.filter(x => x.name !== 'Daniel')), null);
+});
+test('falls back to the same language in another country', () => {
+  assert.equal(pickVoice('fr-FR', MAC_CHROME.filter(x => x.name !== 'Thomas')).name, 'Amélie');
+});
+test('prefers an enhanced voice', () => {
+  const list = [...MAC_CHROME, v('Thomas (verbeterd)', 'fr-FR', true, 'com.apple.voice.enhanced.fr-FR.Thomas')];
+  assert.equal(pickVoice('fr-FR', list).name, 'Thomas (verbeterd)');
+});
+test('no voices yet: let the browser choose', () => {
+  assert.equal(pickVoice('de-DE', []), null);
+});
