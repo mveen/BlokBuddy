@@ -24,6 +24,13 @@ async function run(browserType, name, viewport, opts = {}) {
   const launch = opts.executablePath ? { executablePath: opts.executablePath } : {};
   const browser = await browserType.launch(launch);
   const context = await browser.newContext({ viewport, hasTouch: viewport.width < 600, locale: 'nl-NL' });
+  // Record read-aloud calls instead of speaking (headless browsers have no voice).
+  await context.addInitScript(() => {
+    window.__spoken = [];
+    const fake = { speaking: false, pending: false, cancel() {}, getVoices: () => [], speak(u) { window.__spoken.push([u.text, u.lang]); } };
+    Object.defineProperty(window, 'speechSynthesis', { value: fake, configurable: true });
+    if (!window.SpeechSynthesisUtterance) window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+  });
   const page = await context.newPage();
   const errors = [];
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -85,6 +92,11 @@ async function run(browserType, name, viewport, opts = {}) {
   assert.match(await page.locator('.counter').innerText(), /1 \/ 1/);
   await page.goto(setUrl);
   await page.waitForSelector('.tag--warn');
+  step('read aloud on the set page, after visiting other screens: exactly one call');
+  await page.evaluate(() => { window.__spoken = []; });
+  await page.locator('.termRow [data-speak]').first().click();
+  await page.waitForTimeout(150);
+  assert.deepEqual(await page.evaluate(() => window.__spoken), [['le thé', 'fr-FR']]);
 
   step('learn');
   await page.click('a.mode[href$="/leren"]');

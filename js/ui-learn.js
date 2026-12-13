@@ -1,4 +1,5 @@
 // Leren: rounds of questions, from multiple choice to typing the answer yourself.
+import { icon } from './icons.js';
 import { esc, speakButton, wireSpeak, saveSoon, accentKeysHtml, wireAccentKeys, directionFieldset } from './ui-common.js';
 import {
   createLearnSession, startRound, nextQuestion, answerCurrent, isFinished, roundSummary, masteredCount, familiarCount,
@@ -210,7 +211,7 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false }) {
         <h1>Ronde ${s.round} klaar</h1>
         <p class="muted">${s.wrong ? `${s.wrong} ${s.wrong === 1 ? 'kaart ging' : 'kaarten gingen'} eerst fout.` : 'Alles in één keer goed!'}</p>
         <p><b>${s.mastered}</b> van ${s.total} gekend · ${s.familiar} bijna</p>
-        <ul class="termList" style="text-align:left;margin:16px 0">${session.roundCards.map(c => `<li class="termRow"><div class="termRow__t">${esc(c.term)}</div><div class="termRow__d">${esc(c.def)}</div><div>${session.stage[c.id] >= 2 ? '✅' : '🔁'}</div></li>`).join('')}</ul>
+        <ul class="termList" style="text-align:left;margin:16px 0">${session.roundCards.map(c => `<li class="termRow"><div class="termRow__t">${esc(c.term)}</div><div class="termRow__d">${esc(c.def)}</div><div>${session.stage[c.id] >= 2 ? `<span class="bigIcon--ok" title="Gekend">${icon('check')}</span>` : `<span class="muted" title="Komt terug">${icon('repeat')}</span>`}</div></li>`).join('')}</ul>
         <button type="button" class="btn" id="nextRound">Volgende ronde</button>
         <p class="kbdHint">Enter = volgende ronde</p>
       </div>`;
@@ -223,7 +224,7 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false }) {
     setKeyHandler(null);
     ctx.main.innerHTML = `${header()}
       <div class="panel result">
-        <p style="font-size:3rem;margin:0">🏆</p>
+        <p class="bigIcon bigIcon--ok">${icon('trophy', 48)}</p>
         <h1>Je kent ze allemaal!</h1>
         <p class="muted">Alle ${session.cards.length} kaarten heb je goed getypt.</p>
         <div class="row" style="justify-content:center;margin-top:16px">

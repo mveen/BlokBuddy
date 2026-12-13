@@ -1,4 +1,5 @@
 // Toets: all questions on one page, hand in, a mark (cijfer) and what went wrong.
+import { icon } from './icons.js';
 import { esc, saveSoon, toast, directionFieldset } from './ui-common.js';
 import { buildTest, gradeTest, formatMark } from './test-engine.js';
 import { loadSet } from './ui-set.js';
@@ -125,7 +126,7 @@ export async function render(ctx, { id }) {
     progress.lastTest = { mark: graded.mark, right: graded.right, total: graded.total, at: Date.now() };
     for (const r of wrong) progress.hard[r.q.card.id] = true;
     saveSoon(ctx.store.saveProgress(ctx.user.uid, id, progress)).catch(() => {});
-    const emoji = graded.mark >= 8 ? '🌟' : graded.mark >= 5.5 ? '👍' : '💪';
+    const emoji = `<span class="bigIcon ${graded.mark >= 5.5 ? 'bigIcon--ok' : ''}">${icon(graded.mark >= 5.5 ? 'trophy' : 'repeat', 44)}</span>`;
     ctx.main.innerHTML = `
       <a class="linkBtn" href="#/set/${esc(id)}">← ${esc(set.title)}</a>
       <div class="panel result">
