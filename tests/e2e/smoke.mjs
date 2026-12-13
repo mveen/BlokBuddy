@@ -100,6 +100,8 @@ async function run(browserType, name, viewport, opts = {}) {
     if (await page.locator('.choice').count()) {
       await page.locator('.choice', { hasText: answer }).first().click();
       await page.waitForSelector('.feedback--ok');
+      // A right multiple choice answer shows at once in the progress ("bijna").
+      assert.match(await page.locator('#progressText').innerText(), /\d+ bijna/);
     } else {
       if (!sawAccentFeedback && /[éçœê]/.test(answer)) {
         // First a wrong accent: must be wrong, with the accent hint.
