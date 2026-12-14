@@ -70,7 +70,7 @@ export async function render(ctx, { id, isNew, openImport }) {
 
       <div class="editRows" id="rows"></div>
       <button type="button" class="btn btn--ghost btn--block" id="addRow" style="margin-top:10px">${icon('plus', 18)} Kaart toevoegen</button>
-      <p class="muted small">Meer goede antwoorden? Scheid ze met <b>;</b>, <b>,</b> of <b>/</b>, bijvoorbeeld <i>mooi, knap</i>.</p>
+      <p class="muted small">Meer goede antwoorden? Scheid ze met <b>;</b>, <b>,</b> of <b>/</b>, bijvoorbeeld <i>mooi, knap</i>. Wat tussen haakjes staat, hoeft niet getypt te worden.</p>
 
       <div class="stickyActions">
         <button type="submit" class="btn" id="saveBtn">Opslaan</button>

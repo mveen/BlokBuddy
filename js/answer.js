@@ -8,6 +8,7 @@
 //   - the Unicode form of a letter (é as one character or as e + accent);
 //   - upper/lower case, unless the set says case counts (German nouns).
 // Several correct answers can be given in the card, separated by ";", "," or "/".
+// Text between brackets is optional: it may be typed, but does not have to be.
 
 const APOSTROPHES = /[‘’‚‛ʼ`´′]/g;
 const QUOTES = /[“”„‟«»″]/g;
@@ -47,7 +48,15 @@ export function acceptedAnswers(expected) {
     if (commaParts.length > 1) parts.push(piece);
     for (const c of commaParts) parts.push(...split(c, '/'));
   }
-  return [...new Set([whole, ...parts])].filter(Boolean);
+  // Text between brackets may be typed, but does not have to be (owner, 2026-12-14):
+  // "l'échange (m)" also accepts "l'échange"; "door(heen)" accepts "door" and "doorheen".
+  const withOptional = [whole, ...parts].flatMap(a => {
+    if (!/\(.*?\)/.test(a)) return [a];
+    const without = a.replace(/\s*\([^()]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+    const unbracketed = a.replace(/[()]/g, '').replace(/\s+/g, ' ').trim();
+    return [a, without, unbracketed];
+  });
+  return [...new Set(withOptional)].filter(Boolean);
 }
 
 // Result: { correct, accentOnly, caseOnly, closest }
