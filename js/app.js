@@ -2,7 +2,7 @@
 // fills <main> and may return a clean-up function.
 import { firebaseConfig, loginDomain, emulator } from './firebase-config.js';
 import { createLocalStore } from './store-local.js';
-import { esc, installAccentBar, hideAccentBar, toast } from './ui-common.js';
+import { esc, installAccentBar, hideAccentBar, toast, leaveFocus } from './ui-common.js';
 import * as login from './ui-login.js';
 import * as home from './ui-home.js';
 import * as setView from './ui-set.js';
@@ -25,6 +25,8 @@ const routes = [
   [/^#\/set\/([\w-]+)\/kaarten$/, cardsView, m => ({ id: m[1] })],
   [/^#\/set\/([\w-]+)\/leren$/, learnView, m => ({ id: m[1] })],
   [/^#\/set\/([\w-]+)\/typen$/, learnView, m => ({ id: m[1], typeOnly: true })],
+  [/^#\/set\/([\w-]+)\/luisteren$/, learnView, m => ({ id: m[1], typeOnly: true, listen: true })],
+  [/^#\/set\/([\w-]+)\/herhalen$/, learnView, m => ({ id: m[1], typeOnly: true, review: true })],
   [/^#\/set\/([\w-]+)\/toets$/, testView, m => ({ id: m[1] })],
 ];
 
@@ -45,6 +47,7 @@ async function render(ctx) {
   cleanup = null;
   const main = ctx.main;
   hideAccentBar();
+  leaveFocus();
   window.scrollTo(0, 0);
   if (!ctx.user) {
     cleanup = await login.render(ctx);
@@ -70,13 +73,20 @@ async function render(ctx) {
 
 function renderHeader(ctx) {
   const u = ctx.user;
+  // Laptop: name + button. Phone: a round button with the first letter and a menu.
+  const initial = u ? ([...String(u.name).trim()][0] ?? '?').toLocaleUpperCase('nl') : '';
   document.getElementById('topUser').innerHTML = u
-    ? `<span class="top__user">${esc(u.name)}</span><button type="button" class="btn btn--ghost btn--small" id="logout">Uitloggen</button>`
+    ? `<span class="top__user">${esc(u.name)}</span><button type="button" class="btn btn--ghost btn--small top__logout" id="logout">Uitloggen</button>
+      <details class="userMenu"><summary class="userMenu__btn" aria-label="Menu van ${esc(u.name)}">${esc(initial)}</summary>
+        <div class="userMenu__list"><div class="userMenu__name">${esc(u.name)}</div>
+          <a href="#/stemmen" class="userMenu__item">Stemmen</a>
+          <button type="button" class="userMenu__item" id="logoutMenu">Uitloggen</button></div></details>`
     : '';
-  document.getElementById('logout')?.addEventListener('click', async () => {
-    await ctx.store.signOut();
-    location.hash = '#/';
-  });
+  const out = async () => { await ctx.store.signOut(); location.hash = '#/'; };
+  document.getElementById('logout')?.addEventListener('click', out);
+  document.getElementById('logoutMenu')?.addEventListener('click', out);
+  const menu = document.querySelector('.userMenu');
+  menu?.addEventListener('click', e => { if (e.target.closest('a')) menu.open = false; });
   document.getElementById('demoBar').hidden = ctx.store.mode !== 'demo';
 }
 
@@ -107,6 +117,10 @@ export async function start() {
     if (changed || first) { first = false; render(ctx); }
   });
   window.addEventListener('hashchange', () => render(ctx));
+  // An open menu (mode switch, user menu) closes when you tap somewhere else.
+  document.addEventListener('click', e => {
+    document.querySelectorAll('details.modeMenu[open], details.userMenu[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; });
+  });
   window.addEventListener('unhandledrejection', e => {
     console.error(e.reason);
     toast('Er ging iets mis. Probeer het nog een keer.', { bad: true });

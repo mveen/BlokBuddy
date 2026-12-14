@@ -1,32 +1,56 @@
-// Leren: rounds of questions, from multiple choice to typing the answer yourself.
+// Leren, Typen, Luisteren and Herhalen: rounds of questions, from multiple choice to
+// typing the answer yourself. One screen, four ways in:
+//   leren      multiple choice first, then typing (stage 0 -> 1 -> 2)
+//   typen      only typing
+//   luisteren  the voice says the word, you type it (dictation)
+//   herhalen   the cards that are due today (see review.js), typed
 import { icon } from './icons.js';
-import { esc, speakButton, wireSpeak, saveSoon, accentKeysHtml, wireAccentKeys, directionFieldset } from './ui-common.js';
 import {
-  createLearnSession, startRound, nextQuestion, answerCurrent, isFinished, roundSummary, masteredCount, familiarCount,
+  esc, speak, canSpeak, speakButton, wireSpeak, saveSoon, accentKeysHtml, wireAccentKeys, directionFieldset,
+  studyBar, praise, comfort, playSound, soundsOn, setSounds, switchHtml,
+} from './ui-common.js';
+import {
+  createLearnSession, startRound, nextQuestion, answerCurrent, isFinished, roundSummary, masteredCount, familiarCount, hintText,
 } from './learn-engine.js';
 import { checkAnswer, diffExpected } from './answer.js';
 import { loadSet } from './ui-set.js';
 import { langLabel, cardsForMode } from './sets.js';
+import { planLearned, dueCards, applyReview, dayOf } from './review.js';
 
-export function feedbackHtml(typed, expected, check) {
-  const segs = diffExpected(typed, check.closest || expected);
-  const diff = segs.map(s => (s.ok ? esc(s.text) : `<mark>${esc(s.text)}</mark>`)).join('');
-  const title = check.accentOnly ? 'Bijna! Let op de accenten.' : check.caseOnly ? 'Bijna! Let op de hoofdletters.' : 'Niet goed';
+// What went wrong in a typed answer. Only the letters that differ are marked; when
+// nothing was typed, or nothing matches at all, the right answer is shown plainly
+// (a whole word in red looked like a punishment).
+export function feedbackHtml(typed, expected, check, { title } = {}) {
+  const target = check.closest || expected;
+  const segs = diffExpected(typed, target);
+  // Mark letters only when the answer was close (at least half of the letters right).
+  const letters = segs.reduce((a, s) => a + [...s.text.replace(/\s/g, '')].length, 0);
+  const okLetters = segs.filter(s => s.ok).reduce((a, s) => a + [...s.text.replace(/\s/g, '')].length, 0);
+  const close = letters > 0 && okLetters / letters >= 0.5;
+  const diff = typed.trim() && close
+    ? segs.map(s => (s.ok ? esc(s.text) : `<mark>${esc(s.text)}</mark>`)).join('')
+    : esc(target);
+  const head = check.accentOnly ? 'Bijna! Let op de accenten.' : check.caseOnly ? 'Bijna! Let op de hoofdletters.' : (title ?? 'Niet goed');
   return `<div class="feedback feedback--bad" role="alert">
-    <div class="feedback__title">✗ ${title}</div>
+    <div class="feedback__title">${esc(head)}</div>
     ${typed.trim() ? `<div class="yourAnswer small">Jij typte: <s>${esc(typed)}</s></div>` : '<div class="small">Je liet het open.</div>'}
     <div class="small" style="margin-top:6px">Goed antwoord:</div>
     <div class="diff">${diff}</div>
   </div>`;
 }
 
-export async function render(ctx, { id, typeOnly: typeOnlyRoute = false }) {
+const TITLES = { leren: 'Leren', typen: 'Typen', luisteren: 'Luisteren', herhalen: 'Herhalen' };
+
+export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen = false, review = false }) {
   const { set, progress } = await loadSet(ctx, id);
+  const mode = review ? 'herhalen' : listen ? 'luisteren' : typeOnlyRoute ? 'typen' : 'leren';
   const prefKey = `learnPrefs:${id}`;
   const prefs = JSON.parse(localStorage.getItem(prefKey) || '{}');
+  const retypeOn = () => prefs.retype !== false; // standard: on
   let session = null;
   let continueHandler = null;
   let saveTimer = null;
+  let hintedIds = new Set(); // review: a hint means "not right on the first try"
 
   const setKeyHandler = fn => {
     if (continueHandler) document.removeEventListener('keydown', continueHandler);
@@ -40,66 +64,101 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false }) {
     clearTimeout(saveTimer);
     if (!pending || !session) return;
     pending = false;
-    Object.assign(progress.stages, session.stage);
+    if (!review) Object.assign(progress.stages, session.stage);
     saveSoon(ctx.store.saveProgress(ctx.user.uid, id, progress)).catch(() => {});
   };
-  const saveStages = () => {
+  const saveSoonish = () => {
     pending = true;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(flush, 400);
   };
 
-  // Progress: "gekend" (typed right) in green, "bijna" (multiple choice right, still
-  // to type) in light green, so every right answer is visible straight away.
+  // ---- Progress ------------------------------------------------------------------
+  // A thick bar with a bubble that moves along: green = gekend, light green = bijna
+  // (multiple choice right, still to type). After a mistake the bubble turns orange.
   const header = () => {
     const done = masteredCount(session), half = familiarCount(session), total = session.cards.length;
     const pct = n => (total ? (n / total) * 100 : 0);
-    return `<a class="linkBtn" href="#/set/${esc(id)}">← ${esc(set.title)}</a>
-      <div class="progress"><div class="bar bar--two" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="${done} gekend, ${half} bijna">
-        <span style="width:${pct(done)}%"></span><span class="bar__half" style="width:${pct(half)}%"></span></div>
-      <span class="small muted" id="progressText">${half ? `<b class="halfDot">${half} bijna</b> · ` : ''}${done}/${total} gekend</span></div>`;
+    const text = review ? `${done}/${total} herhaald` : `${half ? `<b class="halfDot">${half} bijna</b> · ` : ''}${done}/${total} gekend`;
+    return `<div class="progress">
+      <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="${done} van ${total} ${review ? 'herhaald' : 'gekend'}${half ? `, ${half} bijna` : ''}">
+        <div class="bar bar--two"><span style="width:${pct(done)}%"></span><span class="bar__half" style="width:${pct(half)}%"></span></div>
+        <span class="track__bubble" style="left:${pct(done)}%">${done}</span>
+        <span class="track__end">${total}</span>
+      </div>
+      <span class="small muted progress__text" id="progressText">${text}</span></div>`;
   };
-  const refreshHeader = () => {
+  const refreshHeader = (oops = false) => {
     const old = ctx.main.querySelector('.progress');
     if (!old) return;
     const tmp = document.createElement('div');
     tmp.innerHTML = header();
-    old.replaceWith(tmp.querySelector('.progress'));
+    const neu = tmp.querySelector('.progress');
+    if (oops) neu.classList.add('progress--oops');
+    old.replaceWith(neu);
   };
+  const bar = (settings = true) => studyBar(set, id, mode, { settings });
 
   // ---- Setup -------------------------------------------------------------------
   const drawSetup = () => {
     setKeyHandler(null);
+    flush();
+    session = null;
     const hardCount = Object.keys(progress.hard).length;
     const dir = prefs.direction ?? 'term';
-    ctx.main.innerHTML = `
-      <a class="linkBtn" href="#/set/${esc(id)}">← ${esc(set.title)}</a>
-      <h1>${typeOnlyRoute ? 'Typen' : 'Leren'}</h1>
-      <div class="panel">
-        ${directionFieldset(set, dir)}
-        <label class="check"><input type="checkbox" id="typeOnly" ${typeOnlyRoute || prefs.typeOnly ? 'checked' : ''}> Meteen zelf typen (geen meerkeuze)</label>
-        ${hardCount ? `<label class="check"><input type="checkbox" id="onlyHard"> Alleen de ${hardCount} lastige kaarten</label>` : ''}
-        <p class="muted small">Zonder vinkje kies je eerst uit vier antwoorden en typ je daarna zelf. Een getypt antwoord is alleen goed als het precies klopt, met accenten.</p>
-        <div class="row" style="margin-top:12px">
-          <button type="button" class="btn" id="start">Start</button>
-          ${!typeOnlyRoute && masteredCount(createLearnSession(set.cards, { stages: progress.stages })) ? '<button type="button" class="btn btn--ghost" id="fresh">Opnieuw vanaf het begin</button>' : ''}
+    const due = review ? dueCards(set, progress) : [];
+    const intro = {
+      leren: 'Eerst kies je uit vier antwoorden, daarna typ je het zelf. Wat fout gaat, komt terug.',
+      typen: 'Je typt elk antwoord zelf. Het is alleen goed als het precies klopt, met accenten.',
+      luisteren: 'Je hoort het woord en typt wat je hoort. Zet het geluid aan.',
+      herhalen: 'Woorden die je al kende komen na een paar dagen terug, zodat je ze blijft kennen.',
+    }[mode];
+    let body;
+    if (listen && !canSpeak()) {
+      body = '<p>Deze browser kan niet voorlezen. Probeer Typen.</p>';
+    } else if (review && !due.length) {
+      const planned = Object.values(progress.review ?? {}).map(r => r.due).sort();
+      body = `<p><b>Niets te herhalen vandaag.</b></p>
+        <p class="muted small">${planned.length ? `De volgende woorden komen terug op ${esc(formatDay(planned[0]))}.` : 'Woorden die je in Leren of Typen goed typt, komen na een dag terug.'}</p>
+        <a class="btn" href="#/set/${esc(id)}/leren">Naar Leren</a>`;
+    } else {
+      body = `
+        ${review ? `<p><b>${due.length} ${due.length === 1 ? 'woord' : 'woorden'} om te herhalen vandaag.</b></p>` : ''}
+        ${listen ? '' : directionFieldset(set, dir)}
+        <div class="switches">
+          ${review || listen ? '' : switchHtml('typeOnly', 'Meteen zelf typen (geen meerkeuze)', typeOnlyRoute || prefs.typeOnly, typeOnlyRoute ? 'disabled' : '')}
+          ${hardCount && !review ? switchHtml('onlyHard', `Alleen de ${hardCount} lastige kaarten`, false) : ''}
+          ${switchHtml('retype', 'Na een fout het goede antwoord overtypen', retypeOn())}
+          ${switchHtml('sounds', 'Geluidjes bij goed en fout', soundsOn())}
         </div>
-      </div>`;
+        <div class="row" style="margin-top:16px">
+          <button type="button" class="btn" id="start">Start</button>
+          ${mode === 'leren' && masteredCount(createLearnSession(set.cards, { stages: progress.stages })) ? '<button type="button" class="btn btn--ghost" id="fresh">Opnieuw vanaf het begin</button>' : ''}
+        </div>`;
+    }
+    ctx.main.innerHTML = `${bar(false)}
+      <h1>${TITLES[mode]}</h1>
+      <p class="muted">${esc(intro)}</p>
+      <div class="panel">${body}</div>`;
     const begin = fresh => {
-      const direction = ctx.main.querySelector('input[name="dir"]:checked').value;
+      const direction = listen ? 'term' : ctx.main.querySelector('input[name="dir"]:checked').value;
       const onlyHard = ctx.main.querySelector('#onlyHard')?.checked ?? false;
-      const typeOnly = ctx.main.querySelector('#typeOnly').checked;
-      prefs.direction = direction;
-      if (!typeOnlyRoute) prefs.typeOnly = typeOnly;
+      const typeOnly = typeOnlyRoute || (ctx.main.querySelector('#typeOnly')?.checked ?? false);
+      if (!listen) prefs.direction = direction;
+      if (mode === 'leren') prefs.typeOnly = typeOnly;
+      prefs.retype = ctx.main.querySelector('#retype').checked;
+      setSounds(ctx.main.querySelector('#sounds').checked);
       localStorage.setItem(prefKey, JSON.stringify(prefs));
       if (fresh) { for (const c of set.cards) delete progress.stages[c.id]; }
-      session = createLearnSession(cardsForMode(set, progress, onlyHard), { direction, typeOnly, stages: fresh || typeOnlyRoute ? {} : progress.stages });
+      const cards = review ? dueCards(set, progress) : cardsForMode(set, progress, onlyHard);
+      session = createLearnSession(cards, { direction, typeOnly, stages: fresh || typeOnlyRoute ? {} : progress.stages });
+      hintedIds = new Set();
       if (!session.cards.length) { ctx.main.querySelector('#start').insertAdjacentHTML('afterend', '<p class="error">Deze set heeft nog geen kaarten.</p>'); return; }
       if (isFinished(session)) return drawFinished();
       startRound(session);
       drawQuestion();
     };
-    ctx.main.querySelector('#start').addEventListener('click', () => begin(false));
+    ctx.main.querySelector('#start')?.addEventListener('click', () => begin(false));
     ctx.main.querySelector('#fresh')?.addEventListener('click', () => begin(true));
   };
 
@@ -110,39 +169,101 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false }) {
     if (!q) return drawRoundEnd();
     const promptLang = q.answerSide === 'term' ? set.defLang : set.termLang;
     const answerLang = q.answerSide === 'term' ? set.termLang : set.defLang;
-    const label = q.type === 'choice' ? 'Kies het goede antwoord' : q.type === 'self' ? 'Weet je het antwoord?' : `Typ het antwoord in het ${langLabel(answerLang)}`;
-    ctx.main.innerHTML = `${header()}
+    const listening = listen && q.type !== 'self';
+    const label = listening ? 'Luister en typ wat je hoort'
+      : q.type === 'choice' ? 'Kies het goede antwoord' : q.type === 'self' ? 'Weet je het antwoord?' : `Typ het antwoord in het ${langLabel(answerLang)}`;
+    const prompt = listening
+      ? `<div class="question__prompt question__prompt--listen">
+          <button type="button" class="listenBtn" id="replay" aria-label="Nog een keer luisteren">${icon('speaker', 34)}</button>
+          <span class="muted small" lang="${esc(promptLang)}">Betekenis: ${esc(q.prompt)}</span></div>`
+      : `<div class="question__prompt" lang="${esc(promptLang)}"><span>${esc(q.prompt)}</span>${speakButton(q.prompt, promptLang)}</div>`;
+    ctx.main.innerHTML = `${bar()}${header()}
       <div class="question">
         <div class="question__label">${esc(label)}</div>
-        <div class="question__prompt" lang="${esc(promptLang)}"><span>${esc(q.prompt)}</span>${speakButton(q.prompt, promptLang)}</div>
+        ${prompt}
         <div id="answerArea"></div>
         <div id="feedback"></div>
-      </div>`;
+      </div>
+      <div class="nextBar" id="nextBar" hidden></div>`;
     wireSpeak(ctx.main);
+    ctx.main.querySelector('#settingsBtn')?.addEventListener('click', drawSetup);
+    if (listening) {
+      const say = () => speak(q.answer, answerLang);
+      ctx.main.querySelector('#replay').addEventListener('click', () => { say(); ctx.main.querySelector('#answer')?.focus(); });
+      say();
+    }
     const area = ctx.main.querySelector('#answerArea');
     if (q.type === 'choice') drawChoice(q, area);
     else if (q.type === 'self') drawSelf(q, area);
     else drawWritten(q, area, answerLang);
   };
 
-  const after = (q, correct, feedbackHtmlStr) => {
-    const stage = answerCurrent(session, correct);
-    saveStages();
-    refreshHeader();
+  // A bar at the bottom of the screen with what happens next (like Quizlet).
+  const showNext = ({ text = '', ready = true, label = 'Doorgaan' } = {}) => {
+    const nb = ctx.main.querySelector('#nextBar');
+    nb.hidden = false;
+    nb.innerHTML = `<div class="nextBar__in"><span class="nextBar__text">${esc(text)}</span>
+      <button type="button" class="btn" id="cont" ${ready ? '' : 'disabled'}>${esc(label)}</button></div>`;
+    const cont = nb.querySelector('#cont');
+    cont.addEventListener('click', drawQuestion);
+    return cont;
+  };
+
+  const after = (q, correct, feedbackHtmlStr, { hinted = false } = {}) => {
+    const before = session.stage[q.card.id];
+    const stage = answerCurrent(session, correct, { hinted });
+    if (hinted) hintedIds.add(q.card.id);
+    // Typed right (gekend) for the first time: from now on it comes back to repeat.
+    if (!review && stage === 2 && before < 2) planLearned(progress.review, [q.card.id]);
+    saveSoonish();
+    refreshHeader(!correct);
+    playSound(correct ? 'good' : 'bad');
     const fb = ctx.main.querySelector('#feedback');
     if (correct) {
-      fb.innerHTML = `<div class="feedback feedback--ok" role="status"><div class="feedback__title">✓ Goed zo!</div>${q.type === 'choice' && stage < 2 ? '<div class="small">Straks typ je dit woord zelf; dan telt hij als gekend.</div>' : ''}</div>`;
-      const t = setTimeout(drawQuestion, q.type === 'choice' && stage < 2 ? 1500 : 900);
+      const note = hinted ? 'Met een hint: deze komt nog een keer terug.'
+        : q.type === 'choice' && stage < 2 ? 'Straks typ je dit woord zelf; dan telt hij als gekend.' : '';
+      fb.innerHTML = `<div class="feedback feedback--ok" role="status"><div class="feedback__title">✓ ${esc(praise())}</div>${note ? `<div class="small">${esc(note)}</div>` : ''}</div>`;
+      const t = setTimeout(drawQuestion, note ? 1500 : 900);
       setKeyHandler(e => { if (e.key === 'Enter') { clearTimeout(t); e.preventDefault(); drawQuestion(); } });
       return;
     }
-    fb.innerHTML = `${feedbackHtmlStr}
-      <div class="row row--end" style="margin-top:12px"><button type="button" class="btn" id="cont">Verder</button></div>
-      <p class="kbdHint">Enter = verder</p>`;
-    const cont = ctx.main.querySelector('#cont');
-    cont.addEventListener('click', drawQuestion);
-    setKeyHandler(e => { if (e.key === 'Enter') { e.preventDefault(); drawQuestion(); } });
+    fb.innerHTML = feedbackHtmlStr ?? '';
+    // Typed wrong: first type the right answer over (when switched on).
+    if (q.type === 'written' && retypeOn()) return askRetype(q);
+    const cont = showNext({ text: q.type === 'choice' ? comfort() : 'Deze komt straks terug.' });
+    setKeyHandler(e => { if (e.key === 'Enter' || (q.type === 'choice' && /^[1-9]$/.test(e.key))) { e.preventDefault(); drawQuestion(); } });
     cont.focus({ preventScroll: true });
+  };
+
+  const askRetype = q => {
+    const answerLang = q.answerSide === 'term' ? set.termLang : set.defLang;
+    const fb = ctx.main.querySelector('#feedback');
+    fb.insertAdjacentHTML('beforeend', `<form class="retype" id="retypeForm" autocomplete="off">
+      <label for="retype">Typ het goede antwoord over</label>
+      <input class="input answerInput" id="retype" lang="${esc(answerLang)}" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false">
+      <div class="accentInline" id="retypeKeys">${accentKeysHtml(answerLang)}</div>
+      <div class="small retype__msg" id="retypeMsg" aria-live="polite"></div>
+    </form>`);
+    const input = fb.querySelector('#retype');
+    wireAccentKeys(fb.querySelector('#retypeKeys'), () => input);
+    const cont = showNext({ text: 'Typ eerst het goede antwoord over.', ready: false });
+    setKeyHandler(null);
+    let ok = false;
+    const test = () => checkAnswer(input.value, q.answer, { caseSensitive: set.caseSensitive }).correct;
+    input.addEventListener('input', () => {
+      ok = test();
+      cont.disabled = !ok;
+      input.classList.toggle('input--ok', ok);
+      ctx.main.querySelector('.nextBar__text').textContent = ok ? 'Goed overgetypt!' : 'Typ eerst het goede antwoord over.';
+    });
+    fb.querySelector('#retypeForm').addEventListener('submit', e => {
+      e.preventDefault();
+      if (test()) { drawQuestion(); return; }
+      const msg = fb.querySelector('#retypeMsg');
+      msg.textContent = 'Nog niet precies hetzelfde. Kijk naar de letters hierboven.';
+      input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake');
+    });
+    input.focus({ preventScroll: true });
   };
 
   const drawChoice = (q, area) => {
@@ -154,8 +275,9 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false }) {
       buttons.forEach(b => { b.disabled = true; });
       const correct = q.choices[i] === q.answer;
       buttons[i].classList.add(correct ? 'right' : 'wrong');
-      buttons.find(b => q.choices[+b.dataset.i] === q.answer)?.classList.add('right');
-      after(q, correct, `<div class="feedback feedback--bad" role="alert"><div class="feedback__title">✗ Niet goed</div><div class="small">Goed antwoord: <b>${esc(q.answer)}</b></div></div>`);
+      buttons.find(b => q.choices[+b.dataset.i] === q.answer)?.classList.add('right', correct ? 'x' : 'shouldBe');
+      buttons.forEach(b => { if (!b.classList.contains('right') && !b.classList.contains('wrong')) b.classList.add('dim'); });
+      after(q, correct, '');
     };
     area.querySelectorAll('.choice').forEach(b => b.addEventListener('click', () => pick(+b.dataset.i)));
     setKeyHandler(e => {
@@ -169,19 +291,33 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false }) {
         <label class="sr" for="answer">Jouw antwoord</label>
         <input class="input answerInput" id="answer" lang="${esc(answerLang)}" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="Typ je antwoord">
         <div class="accentInline" id="keys">${accentKeysHtml(answerLang)}</div>
+        <div class="hint" id="hint" hidden aria-live="polite"></div>
         <div class="row" style="margin-top:12px;justify-content:space-between">
-          <button type="button" class="linkBtn" id="dontKnow">Weet ik niet</button>
+          <div class="row" style="gap:4px">
+            <button type="button" class="btn btn--soft btn--small" id="hintBtn">${icon('bulb', 16)} Hint</button>
+            <button type="button" class="linkBtn" id="dontKnow">Weet ik niet</button>
+          </div>
           <button type="submit" class="btn">Controleer</button>
         </div>
       </form>`;
     const input = area.querySelector('#answer');
     wireAccentKeys(area.querySelector('#keys'), () => input);
     setKeyHandler(null);
+    let hintLevel = 0;
+    const answerLetters = Math.max(...String(q.answer).split(/\s+/).map(w => [...w].length));
+    area.querySelector('#hintBtn').addEventListener('click', () => {
+      hintLevel++;
+      const h = area.querySelector('#hint');
+      h.hidden = false;
+      h.innerHTML = `<span class="small muted">Hint:</span> <span class="hint__text" lang="${esc(answerLang)}">${esc(hintText(q.answer, hintLevel))}</span>`;
+      if (hintLevel >= answerLetters - 1) area.querySelector('#hintBtn').disabled = true;
+      input.focus();
+    });
     const submit = typed => {
       input.disabled = true;
       area.querySelectorAll('button').forEach(b => { b.disabled = true; });
       const check = checkAnswer(typed, q.answer, { caseSensitive: set.caseSensitive });
-      after(q, check.correct, feedbackHtml(typed, q.answer, check));
+      after(q, check.correct, feedbackHtml(typed, q.answer, check, { title: typed.trim() ? comfort() : 'Geen probleem, zo leer je hem.' }), { hinted: hintLevel > 0 });
     };
     area.querySelector('#wForm').addEventListener('submit', e => { e.preventDefault(); if (!input.disabled) submit(input.value); });
     area.querySelector('#dontKnow').addEventListener('click', () => submit(''));
@@ -203,42 +339,94 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false }) {
   };
 
   // ---- Between rounds ------------------------------------------------------------
+  const finishReviewRound = () => {
+    if (!review) return;
+    for (const c of session.roundCards) {
+      if (session.stage[c.id] < 2) continue; // not done yet: stays due
+      const firstTry = !session.roundWrong.has(c.id) && !hintedIds.has(c.id);
+      progress.review[c.id] = applyReview(progress.review[c.id], firstTry);
+    }
+    saveSoonish();
+  };
+
   const drawRoundEnd = () => {
+    finishReviewRound();
     if (isFinished(session)) return drawFinished();
     const s = roundSummary(session);
-    ctx.main.innerHTML = `${header()}
+    const pct = Math.round((s.mastered / s.total) * 100);
+    const title = !s.wrong ? 'Geweldig, alles in één keer goed!' : s.wrong <= 2 ? 'Goed bezig, je gaat vooruit!' : 'Lekker geoefend, de lastige komen terug.';
+    ctx.main.innerHTML = `${bar()}
       <div class="panel result">
-        <h1>Ronde ${s.round} klaar</h1>
-        <p class="muted">${s.wrong ? `${s.wrong} ${s.wrong === 1 ? 'kaart ging' : 'kaarten gingen'} eerst fout.` : 'Alles in één keer goed!'}</p>
-        <p><b>${s.mastered}</b> van ${s.total} gekend · ${s.familiar} bijna</p>
-        <ul class="termList" style="text-align:left;margin:16px 0">${session.roundCards.map(c => `<li class="termRow"><div class="termRow__t">${esc(c.term)}</div><div class="termRow__d">${esc(c.def)}</div><div>${session.stage[c.id] >= 2 ? `<span class="bigIcon--ok" title="Gekend">${icon('check')}</span>` : `<span class="muted" title="Komt terug">${icon('repeat')}</span>`}</div></li>`).join('')}</ul>
+        <p class="eyebrow">Ronde ${s.round} klaar</p>
+        <h1>${esc(title)}</h1>
+        <div class="totalProgress"><div class="row" style="justify-content:space-between"><span class="small"><b>Totale voortgang</b></span><span class="small"><b>${pct}%</b> · ${s.mastered} van ${s.total} ${review ? 'herhaald' : 'gekend'}${s.familiar ? ` · ${s.familiar} bijna` : ''}</span></div>
+          <div class="bar bar--big"><span style="width:${pct}%"></span></div></div>
+        <h2 class="small muted" style="text-align:left;margin:18px 0 8px">Woorden van deze ronde</h2>
+        <ul class="termList" style="text-align:left;margin:0 0 16px">${session.roundCards.map(c => `<li class="termRow">
+          <div class="termRow__t">${session.stage[c.id] >= 2 ? `<span class="okDot" title="Gekend">${icon('check', 18)}</span>` : `<span class="againDot" title="Komt terug">${icon('repeat', 18)}</span>`} ${esc(c.term)}</div>
+          <div class="termRow__d">${esc(c.def)}</div>
+          <div class="termRow__actions row" style="flex-wrap:nowrap;gap:0">${speakButton(c.term, set.termLang)}${starButton(c.id)}</div></li>`).join('')}</ul>
         <button type="button" class="btn" id="nextRound">Volgende ronde</button>
         <p class="kbdHint">Enter = volgende ronde</p>
       </div>`;
+    ctx.main.querySelector('#settingsBtn')?.addEventListener('click', drawSetup);
+    wireStars();
     const go = () => { startRound(session); drawQuestion(); };
     ctx.main.querySelector('#nextRound').addEventListener('click', go);
-    setKeyHandler(e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    setKeyHandler(e => { if (e.key === 'Enter' && !e.target.closest('button[data-hard]')) { e.preventDefault(); go(); } });
+  };
+
+  const starButton = cid => `<button type="button" class="iconBtn ${progress.hard[cid] ? 'on' : ''}" data-hard="${esc(cid)}" aria-pressed="${progress.hard[cid] ? 'true' : 'false'}" title="Lastig: apart oefenen" aria-label="Markeer als lastig">${progress.hard[cid] ? '★' : '☆'}</button>`;
+  const wireStars = () => {
+    ctx.main.querySelectorAll('[data-hard]').forEach(b => b.addEventListener('click', () => {
+      const cid = b.dataset.hard;
+      if (progress.hard[cid]) delete progress.hard[cid]; else progress.hard[cid] = true;
+      b.classList.toggle('on', Boolean(progress.hard[cid]));
+      b.textContent = progress.hard[cid] ? '★' : '☆';
+      b.setAttribute('aria-pressed', progress.hard[cid] ? 'true' : 'false');
+      saveSoonish();
+    }));
   };
 
   const drawFinished = () => {
     setKeyHandler(null);
-    ctx.main.innerHTML = `${header()}
+    flush();
+    if (review) {
+      const next = Object.values(progress.review).map(r => r.due).filter(d => d > dayOf()).sort()[0];
+      ctx.main.innerHTML = `${bar(false)}
+        <div class="panel result">
+          <p class="bigIcon bigIcon--ok">${icon('calendar', 48)}</p>
+          <h1>Klaar met herhalen voor vandaag!</h1>
+          <p class="muted">${next ? `De volgende woorden komen terug op ${esc(formatDay(next))}.` : ''}</p>
+          <div class="row" style="justify-content:center;margin-top:16px"><a class="btn" href="#/set/${esc(id)}">Terug naar de set</a></div>
+        </div>`;
+      return;
+    }
+    ctx.main.innerHTML = `${bar(false)}
       <div class="panel result">
         <p class="bigIcon bigIcon--ok">${icon('trophy', 48)}</p>
         <h1>Je kent ze allemaal!</h1>
-        <p class="muted">Alle ${session.cards.length} kaarten heb je goed getypt.</p>
+        <p class="muted">Alle ${session.cards.length} kaarten heb je goed getypt. Morgen komen ze terug bij Herhalen.</p>
         <div class="row" style="justify-content:center;margin-top:16px">
           <a class="btn" href="#/set/${esc(id)}/toets">Maak de toets</a>
-          <button type="button" class="btn btn--ghost" id="again">Nog een keer leren</button>
+          <button type="button" class="btn btn--ghost" id="again">Nog een keer ${mode === 'leren' ? 'leren' : mode}</button>
         </div>
       </div>`;
     ctx.main.querySelector('#again').addEventListener('click', () => {
-      for (const c of session.cards) delete progress.stages[c.id];
-      saveSoon(ctx.store.saveProgress(ctx.user.uid, id, progress)).catch(() => {});
+      if (mode === 'leren') {
+        for (const c of session.cards) delete progress.stages[c.id];
+        saveSoon(ctx.store.saveProgress(ctx.user.uid, id, progress)).catch(() => {});
+      }
       drawSetup();
     });
   };
 
   drawSetup();
   return () => { alive = false; setKeyHandler(null); flush(); };
+}
+
+// '2026-12-16' -> 'woensdag 16 december'
+export function formatDay(day) {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(y, m - 1, d, 12).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
 }

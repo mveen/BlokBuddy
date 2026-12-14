@@ -1,5 +1,5 @@
 // Shared screen helpers: escaping, toast, two-tap confirm, read aloud, accent bar.
-import { accentsFor, insertAtCursor, upper } from './accents.js';
+import { accentsFor, commonCount, insertAtCursor, upper } from './accents.js';
 import { icon } from './icons.js';
 import { LANGUAGES } from './sets.js';
 
@@ -156,9 +156,13 @@ export function wireSpeak() {
 // Accent buttons: a row of keys that types the special letters of a language into
 // the field that has focus. Pressing a key keeps the focus in the field (mousedown
 // is cancelled), so the phone keyboard stays open. ⇧ makes the next letter a capital.
+// Only the most used letters show; "…" opens the rest (and closes them again).
 export function accentKeysHtml(lang) {
-  const keys = accentsFor(lang).map(ch => `<button type="button" class="accentKey" data-ch="${esc(ch)}" tabindex="-1" aria-label="${esc(ch)}">${esc(ch)}</button>`).join('');
-  return `<button type="button" class="accentKey accentKey--shift" data-shift tabindex="-1" aria-label="Hoofdletter" title="Hoofdletter">⇧</button>${keys}`;
+  const shown = commonCount(lang);
+  const all = accentsFor(lang);
+  const keys = all.map((ch, i) => `<button type="button" class="accentKey${i >= shown ? ' accentKey--more' : ''}" data-ch="${esc(ch)}" tabindex="-1" aria-label="${esc(ch)}">${esc(ch)}</button>`).join('');
+  const more = all.length > shown ? '<button type="button" class="accentKey accentKey--toggle" data-more tabindex="-1" aria-expanded="false" aria-label="Meer letters" title="Meer letters">…</button>' : '';
+  return `<button type="button" class="accentKey accentKey--shift" data-shift tabindex="-1" aria-label="Hoofdletter" title="Hoofdletter">⇧</button>${keys}${more}`;
 }
 
 export function wireAccentKeys(container, getTarget) {
@@ -173,6 +177,13 @@ export function wireAccentKeys(container, getTarget) {
     if (!b) return;
     const target = getTarget();
     if (b.hasAttribute('data-shift')) { shift = !shift; refresh(); target?.focus(); return; }
+    if (b.hasAttribute('data-more')) {
+      const open = container.classList.toggle('showMore');
+      b.setAttribute('aria-expanded', String(open));
+      b.textContent = open ? '‹' : '…';
+      target?.focus();
+      return;
+    }
     if (!target) return;
     insertAtCursor(target, shift ? upper(b.dataset.ch) : b.dataset.ch);
     target.focus();
@@ -257,4 +268,96 @@ export function directionFieldset(set, current = 'term') {
       <span><b>${esc(labels[v].title)}</b><small>${esc(labels[v].sub)}</small></span>
     </label>`).join('')}
   </fieldset>`;
+}
+
+// ---- Study screens (Kaarten, Leren, Typen, Luisteren, Herhalen, Toets) ----------
+// Focus mode: the site header is hidden; a slim bar with the mode (and a menu to
+// switch), the set title, an optional settings button and ✕ back to the set.
+export const MODES = [
+  ['kaarten', 'Kaarten', 'cards'],
+  ['leren', 'Leren', 'target'],
+  ['typen', 'Typen', 'keyboard'],
+  ['luisteren', 'Luisteren', 'ear'],
+  ['toets', 'Toets', 'test'],
+];
+export function studyBar(set, id, mode, { settings = false, extra = '' } = {}) {
+  document.body.classList.add('focus');
+  const cur = MODES.find(m => m[0] === mode) ?? ['herhalen', 'Herhalen', 'repeat'];
+  const items = MODES.filter(m => m[0] !== 'luisteren' || canSpeak())
+    .map(([k, label, ic]) => `<a class="modeMenu__item${k === mode ? ' on' : ''}" href="#/set/${esc(id)}/${k}">${icon(ic, 18)} ${label}</a>`).join('');
+  return `<div class="studyBar">
+    <details class="modeMenu">
+      <summary class="modeMenu__btn" aria-label="Kies een andere manier van oefenen">${icon(cur[2], 20)}<span>${cur[1]}</span><span class="modeMenu__caret" aria-hidden="true">▾</span></summary>
+      <div class="modeMenu__list">${items}</div>
+    </details>
+    <div class="studyBar__title">${esc(set.title)}${extra}</div>
+    ${settings ? `<button type="button" class="iconBtn" id="settingsBtn" aria-label="Instellingen" title="Instellingen">${icon('gear')}</button>` : '<span class="studyBar__gap"></span>'}
+    <a class="iconBtn" id="closeStudy" href="#/set/${esc(id)}" aria-label="Stoppen en terug naar de set" title="Stoppen">${icon('close')}</a>
+  </div>`;
+}
+export function leaveFocus() { document.body.classList.remove('focus'); }
+
+// Friendly words, a different one each time (Quizlet does this too).
+const PRAISE = ['Goed zo!', 'Geweldig!', 'Super!', 'Uitstekend!', 'Top!', 'Knap gedaan!', 'Helemaal goed!'];
+const COMFORT = ['Nog niet helemaal, je leert het nog!', 'Bijna! Kijk nog even goed.', 'Geen probleem, deze komt terug.'];
+let lastPraise = -1;
+export function praise(rnd = Math.random) {
+  let i = Math.floor(rnd() * PRAISE.length);
+  if (i === lastPraise) i = (i + 1) % PRAISE.length;
+  lastPraise = i;
+  return PRAISE[i];
+}
+export function comfort(rnd = Math.random) { return COMFORT[Math.floor(rnd() * COMFORT.length)]; }
+
+// Short sounds for right and wrong, made by the browser itself (no sound files).
+// Off unless switched on (Leren/Toets settings); the choice is kept on this device.
+const SOUND_KEY = 'blokbuddy.sounds';
+export function soundsOn() { try { return localStorage.getItem(SOUND_KEY) === '1'; } catch { return false; } }
+export function setSounds(on) { try { localStorage.setItem(SOUND_KEY, on ? '1' : '0'); } catch { /* private mode */ } }
+let audioCtx = null;
+export function playSound(kind) {
+  if (!soundsOn()) return;
+  const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
+  if (!AC) return;
+  try {
+    audioCtx ??= new AC();
+    const notes = kind === 'good' ? [[660, 0], [880, 0.09]] : [[300, 0], [220, 0.12]];
+    for (const [freq, at] of notes) {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine';
+      o.frequency.value = freq;
+      const t = audioCtx.currentTime + at;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(t);
+      o.stop(t + 0.2);
+    }
+  } catch { /* no sound then */ }
+}
+
+// A ring with a percentage in the middle (test result).
+export function ringHtml(pct, label = '') {
+  const r = 34, c = 2 * Math.PI * r, p = Math.max(0, Math.min(100, Math.round(pct)));
+  return `<div class="ring" role="img" aria-label="${p}% goed${label ? `, ${esc(label)}` : ''}">
+    <svg viewBox="0 0 80 80" width="96" height="96" aria-hidden="true">
+      <circle cx="40" cy="40" r="${r}" fill="none" stroke="var(--oops)" stroke-width="9"${p === 100 ? ' opacity="0"' : ''}/>
+      <circle cx="40" cy="40" r="${r}" fill="none" stroke="var(--ok)" stroke-width="9" stroke-linecap="${p > 0 && p < 100 ? 'round' : 'butt'}"
+        stroke-dasharray="${(c * p) / 100} ${c}" transform="rotate(-90 40 40)"${p === 0 ? ' opacity="0"' : ''}/>
+    </svg><span class="ring__pct">${p}%</span></div>`;
+}
+
+// "1 min 20 s" / "45 s"
+export function formatDuration(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  const m = Math.floor(s / 60);
+  return m ? `${m} min${s % 60 ? ` ${s % 60} s` : ''}` : `${s} s`;
+}
+
+// A switch (looks like a toggle, is a checkbox underneath). The real check box lies
+// invisibly on top of the drawn track, so it is what you click (also in tests);
+// Firefox draws nothing for ::before on a check box, hence a separate track element.
+export function switchHtml(id, label, checked, attrs = '') {
+  return `<label class="switch"><input type="checkbox" role="switch" id="${esc(id)}" ${checked ? 'checked' : ''} ${attrs}><span class="switch__track" aria-hidden="true"></span><span class="switch__label">${label}</span></label>`;
 }

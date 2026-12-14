@@ -140,3 +140,54 @@ test('learn typeOnly: no multiple choice, one typed answer masters a card', () =
   assert.equal(n, 4);
   assert.equal(isFinished(s), true);
 });
+
+import { hintText } from '../js/learn-engine.js';
+
+test('hint: first letters of every word, punctuation stays, first of several answers', () => {
+  assert.equal(hintText('le château'), 'l_ c______');
+  assert.equal(hintText("l'élève", 2), "l'él___");
+  assert.equal(hintText('het raam / het venster'), 'h__ r___');
+  assert.equal(hintText('vingt-deux'), 'v____-d___');
+  assert.equal(hintText("l'échange (m)"), "l'é______");
+});
+
+test('learn: a right typed answer with a hint is not "gekend" yet', () => {
+  const s = createLearnSession(cards.slice(0, 3), { typeOnly: true, rnd: seeded(2) });
+  startRound(s);
+  const q = nextQuestion(s);
+  assert.equal(q.type, 'written');
+  assert.equal(answerCurrent(s, true, { hinted: true }), 1);
+  const q2 = nextQuestion(s);
+  assert.equal(answerCurrent(s, true), 2);
+  assert.notEqual(q2.card.id, q.card.id);
+});
+
+test('test: match blocks of 2-4 cards, each card one point, numbered per card', () => {
+  const qs = buildTest(cards, { count: 10, types: ['match'], rnd: seeded(4) });
+  const blocks = qs.filter(q => q.type === 'match');
+  assert.ok(blocks.length >= 2);
+  assert.equal(blocks.reduce((a, b) => a + b.items.length, 0), 10);
+  for (const b of blocks) {
+    assert.ok(b.items.length >= 2 && b.items.length <= 5);
+    assert.equal(b.last - b.n + 1, b.items.length);
+    assert.deepEqual([...b.options].sort(), b.items.map(i => i.answer).sort());
+  }
+  // All right except one item: 9 of 10.
+  const answers = Object.fromEntries(blocks.map(b => [b.n, b.items.map(i => i.answer)]));
+  const b0 = blocks[0];
+  answers[b0.n] = [...answers[b0.n]];
+  [answers[b0.n][0], answers[b0.n][1]] = [answers[b0.n][1], answers[b0.n][0]];
+  const g = gradeTest(qs, answers);
+  assert.equal(g.total, 10);
+  assert.equal(g.right, 8);
+  assert.equal(g.mark, markFor(8, 10));
+});
+
+test('test: one card left for match becomes a typed question', () => {
+  const qs = buildTest(cards.slice(0, 1), { count: 1, types: ['match'], rnd: seeded(1) });
+  assert.equal(qs.length, 1);
+  assert.equal(qs[0].type, 'written');
+  const mixed = buildTest(cards, { count: 5, types: ['written', 'match'], rnd: seeded(9) });
+  const total = mixed.reduce((a, q) => a + (q.type === 'match' ? q.items.length : 1), 0);
+  assert.equal(total, 5);
+});

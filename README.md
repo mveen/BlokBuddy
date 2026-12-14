@@ -3,8 +3,12 @@
 Een eigen studiesite in de stijl van Quizlet: sets met woordjes of begrippen, en drie manieren om te oefenen.
 
 - **Kaarten**: omdraaien, vorige/volgende, schudden, kiezen welke kant eerst. Sorteren in *Ken ik* en *Nog lastig*; lastige kaarten (★) kun je apart oefenen.
-- **Leren**: rondes van 7 kaarten. Eerst meerkeuze, daarna zelf typen. Wat fout gaat komt terug tot het goed is.
-- **Toets**: zelf typen, meerkeuze en waar/niet waar door elkaar, met een cijfer (1 tot 10) en een lijst van wat fout ging.
+- **Leren**: rondes van 7 kaarten. Eerst meerkeuze, daarna zelf typen. Wat fout gaat komt terug tot het goed is. Na een fout typ je het goede antwoord eerst over (uit te zetten). Een **hint** toont de eerste letters; met een hint telt een kaart nog niet als gekend.
+- **Typen** en **Luisteren**: alleen zelf typen; bij Luisteren zegt de stem het woord en typ je wat je hoort.
+- **Herhalen**: een gekend woord komt na 1, 2, 4, 7 en 14 dagen terug (bij een fout weer na 1 dag). Op de set en op het startscherm staat hoeveel er vandaag te herhalen is.
+- **Toets**: zelf typen, meerkeuze, waar/niet waar en koppelen door elkaar, elke vraag op een eigen kaart ("3 van 10"), met een cijfer (1 tot 10), een ring met het percentage, de tijd en een lijst van wat fout ging.
+- **Oefenscherm zonder afleiding**: tijdens het oefenen verdwijnt de bovenbalk; linksboven wissel je van manier, rechtsboven ✕. Fout is oranje, goed groen, met afwisselende complimenten. Geluidjes kun je aanzetten.
+- **Setpagina**: voortgang in woorden en een knop "Verder leren"; vertalingen kun je verbergen en per woord aantikken.
 - **Antwoordcontrole**: een getypt antwoord is alleen goed als het precies klopt, met accenten (é, è, ç, œ...). Bij alleen een accentfout zegt de site "Let op de accenten" en wijst de letter aan. Hoofdletters tellen niet mee, behalve als je dat per set aanzet (standaard aan bij Duits). Meer goede antwoorden: scheid ze met `;`, `,` of `/` (`mooi, knap`). Wat tussen haakjes staat mag je typen, maar hoeft niet (`l'échange (m)`).
 - **Accenten typen**: knoppen met é è ê à ç œ ... boven het toetsenbord (ook op de telefoon), ⇧ voor een hoofdletter.
 - **Set van een foto**: maak een foto van de woordenlijst in het boek. De site leest woord en vertaling (in de browser, met de open-source tekstherkenning Tesseract; de foto verlaat het apparaat niet). Daarna controleer je de lijst en vink je aan wat erin moet.

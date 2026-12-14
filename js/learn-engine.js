@@ -102,14 +102,16 @@ export function nextQuestion(s) {
 }
 
 // Records the answer to the current question. Returns the new stage of the card.
-export function answerCurrent(s, correct) {
+// hinted: a hint was used; a right typed answer then does not count as "gekend" yet
+// (the card stays at stage 1 and comes back in a later round).
+export function answerCurrent(s, correct, { hinted = false } = {}) {
   const q = s.current;
   if (!q) throw new Error('no question');
   const id = q.card.id;
   s.queue.shift();
   if (correct) {
     // Multiple choice right: one step up. Typed (or self-checked) right: mastered.
-    s.stage[id] = q.type === 'choice' ? Math.min(2, s.stage[id] + 1) : 2;
+    s.stage[id] = q.type === 'choice' ? Math.min(2, s.stage[id] + 1) : hinted ? Math.max(1, Math.min(s.stage[id], 1)) : 2;
   } else {
     if (q.type !== 'choice') s.stage[id] = Math.min(s.stage[id], 1);
     s.roundWrong.add(id);
@@ -129,4 +131,17 @@ export function roundSummary(s) {
     familiar: familiarCount(s),
     total: s.cards.length,
   };
+}
+
+// A hint for a typed answer: the first `level` letters of every word, the rest as
+// underscores ("le ch_____"). Spaces, apostrophes and hyphens stay visible. When a
+// card has several right answers ("het raam / het venster") the first one is used;
+// text between brackets is left out (it is optional anyway).
+export function hintText(answer, level = 1) {
+  const first = String(answer ?? '').split(/[;/]/)[0].replace(/\s*\([^()]*\)\s*/g, ' ').trim() || String(answer ?? '');
+  return first.split(/(\s+|['’\-])/).map(part => {
+    if (!part || /^(\s+|['’\-])$/.test(part)) return part;
+    const letters = [...part];
+    return letters.map((ch, i) => (i < level ? ch : '_')).join('');
+  }).join('');
 }

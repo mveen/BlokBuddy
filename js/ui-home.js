@@ -1,7 +1,8 @@
 // Mijn sets: the list of sets of the signed-in user, grouped by subject.
 import { icon } from './icons.js';
 import { esc } from './ui-common.js';
-import { progressSummary, SUBJECTS } from './sets.js';
+import { progressSummary, normalizeProgress, SUBJECTS } from './sets.js';
+import { dueCards } from './review.js';
 
 export async function render(ctx) {
   const uid = ctx.user.uid;
@@ -37,13 +38,20 @@ export async function render(ctx) {
   }));
 }
 
-function tile(set, progress) {
+// A set: subject, title, how many cards, and how far you are (in words, not only a bar).
+function tile(set, rawProgress) {
+  const progress = normalizeProgress(rawProgress, set);
   const { total, mastered } = progressSummary(set, progress);
   const pct = total ? Math.round((mastered / total) * 100) : 0;
+  const due = dueCards(set, progress).length;
+  const status = !total ? 'Nog geen kaarten'
+    : mastered === total ? 'Alles gekend!'
+      : mastered ? `${mastered} van ${total} gekend` : 'Nog niet begonnen';
   return `<a class="setTile" href="#/set/${esc(set.id)}" data-set="${esc(set.id)}">
-    <span class="tag">${esc(set.subject)}</span>
+    <div class="row" style="justify-content:space-between"><span class="tag">${esc(set.subject)}</span>${due ? `<span class="tag tag--due">${icon('calendar', 14)} ${due} herhalen</span>` : ''}</div>
     <div class="setTile__title">${esc(set.title)}</div>
-    <div class="muted small">${total} ${total === 1 ? 'kaart' : 'kaarten'}${mastered ? ` · ${mastered} gekend` : ''}</div>
-    <div class="bar" aria-hidden="true"><span style="width:${pct}%"></span></div>
+    <div class="muted small">${total} ${total === 1 ? 'kaart' : 'kaarten'}</div>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${pct}% gekend"><span style="width:${pct}%"></span></div>
+    <div class="setTile__foot"><span class="small">${esc(status)}</span><span class="setTile__go">${mastered && mastered < total ? 'Verder leren' : mastered === total && total ? 'Bekijk' : 'Begin'} →</span></div>
   </a>`;
 }

@@ -1,4 +1,5 @@
 // Sets (a list of cards) and progress. Pure functions, no DOM.
+import { cleanEntry } from './review.js';
 
 export const SUBJECTS = ['Frans', 'Engels', 'Duits', 'Spaans', 'Nederlands', 'Aardrijkskunde', 'Geschiedenis', 'Biologie', 'Overig'];
 
@@ -72,8 +73,9 @@ export function cleanSet(set) {
 }
 
 // Progress of one set for one user:
-//   { stages: { cardId: 0|1|2 }, hard: { cardId: true }, lastTest: { mark, right, total, at } }
-export function emptyProgress() { return { stages: {}, hard: {}, lastTest: null }; }
+//   { stages: { cardId: 0|1|2 }, hard: { cardId: true }, lastTest: { mark, right, total, at },
+//     review: { cardId: { box, due } } }   (review: optional, added 2026-12-14, see review.js)
+export function emptyProgress() { return { stages: {}, hard: {}, lastTest: null, review: {} }; }
 
 export function normalizeProgress(p, set) {
   const ids = new Set((set?.cards ?? []).map(c => c.id));
@@ -81,6 +83,7 @@ export function normalizeProgress(p, set) {
   for (const [id, v] of Object.entries(p?.stages ?? {})) if (ids.has(id)) out.stages[id] = Math.max(0, Math.min(2, Number(v) || 0));
   for (const [id, v] of Object.entries(p?.hard ?? {})) if (ids.has(id) && v) out.hard[id] = true;
   if (p?.lastTest) out.lastTest = p.lastTest;
+  for (const [id, v] of Object.entries(p?.review ?? {})) { const e = cleanEntry(v); if (ids.has(id) && e) out.review[id] = e; }
   return out;
 }
 
