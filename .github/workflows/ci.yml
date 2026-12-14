@@ -27,18 +27,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
       - name: Unit tests
         run: npm test
       - name: Firebase-tools en emulator uit de cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ${{ env.RULES_TOOLS_DIR }}
@@ -60,8 +60,8 @@ jobs:
       matrix:
         browser: [chromium, webkit, firefox]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Playwright installeren (buiten de repo)
@@ -69,7 +69,7 @@ jobs:
       - name: Browser uit de cache
         if: matrix.browser != 'chromium'
         id: pwcache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: pw-${{ matrix.browser }}-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
@@ -92,13 +92,13 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Site samenstellen (alleen wat de browser nodig heeft)
         run: |
           mkdir _site
           cp -r index.html manifest.json icon.svg icon-192.png icon-512.png css js vendor _site/
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
