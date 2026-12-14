@@ -69,6 +69,18 @@ test('alternatives with a comma (2026-12-14)', () => {
   assert.equal(checkAnswer('omtrent', 'rondom, ongeveer / omtrent').correct, true);
 });
 
+test('text between brackets is optional (2026-12-14)', () => {
+  assert.equal(checkAnswer("l'échange", "l'échange (m)").correct, true);
+  assert.equal(checkAnswer("l'échange (m)", "l'échange (m)").correct, true);
+  assert.equal(checkAnswer("l'echange", "l'échange (m)").correct, false, 'accents still count');
+  assert.equal(checkAnswer('door', 'door(heen)').correct, true);
+  assert.equal(checkAnswer('doorheen', 'door(heen)').correct, true);
+  assert.equal(checkAnswer('accro', 'accro (à)').correct, true);
+  assert.equal(checkAnswer('accro à', 'accro (à)').correct, true);
+  assert.equal(checkAnswer('verslaafd', 'verslaafd (aan), afhankelijk').correct, true);
+  assert.equal(checkAnswer('la bande dessinée', 'la bande dessinée (BD)').correct, true);
+});
+
 test('1,5 is one answer, not 1 or 5', () => {
   assert.deepEqual(acceptedAnswers('1,5'), ['1,5']);
   assert.equal(checkAnswer('5', '1,5').correct, false);
