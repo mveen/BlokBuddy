@@ -94,7 +94,10 @@ export function speak(text, lang, { retryAfter = 900 } = {}) {
   current = u; // a reference, so the browser does not throw it away mid-speech
   const busy = ss.speaking || ss.pending;
   if (busy) ss.cancel();
-  ss.resume?.(); // wakes an engine that fell asleep (paused) while the page was idle
+  // Wake an engine that fell asleep (paused) while the page was idle. Only then:
+  // on a Mac, Firefox restarts its audio for every cancel()/resume(), which you
+  // hear as a tick (Mozilla bug 2076248).
+  if (ss.paused) ss.resume?.();
   // Chrome drops a speak() that comes right after cancel(): then wait a moment.
   if (busy) setTimeout(() => ss.speak(u), 60); else ss.speak(u);
   // Nothing started? The engine is stuck: reset it and say the word once more.
