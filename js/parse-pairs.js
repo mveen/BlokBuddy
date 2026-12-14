@@ -64,6 +64,118 @@ export function parseText(text) {
   }).filter(p => p.term || p.def);
 }
 
+const letterCount = s => (String(s).match(/\p{L}/gu) ?? []).length;
+const median = a => { const b = [...a].sort((x, y) => x - y); return b[Math.floor(b.length / 2)] ?? 0; };
+
+// Column headers such as "FRANÇAIS | NÉERLANDAIS" are no word pair.
+const HEADER_WORDS = new Set(['francais', 'frans', 'neerlandais', 'nederlands', 'anglais', 'engels', 'english',
+  'allemand', 'duits', 'deutsch', 'espagnol', 'spaans', 'espanol', 'woord', 'vertaling', 'mot', 'traduction']);
+export function looksLikeHeader(pair) {
+  const words = `${pair.term} ${pair.def}`.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().match(/\p{L}+/gu) ?? [];
+  return words.length > 0 && words.every(w => HEADER_WORDS.has(w));
+}
+
+// Pages with more than two columns:
+//  - word | example sentences | translation (a book chapter), or
+//  - two (or more) word lists side by side: word | translation | word | translation.
+// Each line is cut into segments where there is a wide gap between two words; the
+// x where segments start shows the columns. Returns null for a plain two-column list
+// (then the simpler way below is used).
+export function pairsFromColumns(lines, h) {
+  const rows = lines.map(line => {
+    const words = [...line.words].sort((a, b) => a.bbox.x0 - b.bbox.x0);
+    const segs = [];
+    for (const w of words) {
+      const last = segs[segs.length - 1];
+      if (last && w.bbox.x0 - last.x1 < h * 1.2) { last.words.push(w); last.x1 = Math.max(last.x1, w.bbox.x1); }
+      else segs.push({ words: [w], x0: w.bbox.x0, x1: w.bbox.x1 });
+    }
+    for (const sg of segs) {
+      sg.y = Math.min(...sg.words.map(w => w.bbox.y0));
+    }
+    for (const sg of segs) {
+      sg.text = sg.words.map(w => w.text).join(' ');
+      // Page numbers, pen marks and smudges: (almost) no letters.
+      const chars = sg.text.replace(/\s/g, '').length;
+      sg.noise = letterCount(sg.text) < 2 || letterCount(sg.text) < chars * 0.5;
+    }
+    return { segs, y: Math.min(...words.map(w => w.bbox.y0)) };
+  }).sort((a, b) => a.y - b.y);
+  if (rows.length < 3) return null;
+
+  // Group the segment starts into columns; keep the ones with enough real words.
+  const starts = rows.flatMap(r => r.segs).filter(sg => !sg.noise).sort((a, b) => a.x0 - b.x0);
+  const groups = [];
+  for (const sg of starts) {
+    const g = groups[groups.length - 1];
+    if (g && sg.x0 - g.last <= h) { g.segs.push(sg); g.last = sg.x0; } else groups.push({ segs: [sg], last: sg.x0 });
+  }
+  const need = Math.max(3, Math.ceil(rows.length * 0.2));
+  const cols = groups.filter(g => g.segs.length >= need && median(g.segs.map(sg => letterCount(sg.text))) >= 3)
+    .map(g => ({ x: Math.min(...g.segs.map(sg => sg.x0)), letters: median(g.segs.map(sg => letterCount(sg.text))) }));
+  if (cols.length < 3) return null;
+
+  const pitch = median(rows.slice(1).map((r, i) => r.y - rows[i].y).filter(d => d > h * 0.5)) || h * 2;
+  const near = dy => dy <= Math.max(pitch * 1.5, h * 2.5);
+  const colIndex = sg => {
+    if (sg.noise || sg.x0 < cols[0].x - h) return -1;
+    let i = 0;
+    while (i + 1 < cols.length && sg.x0 >= cols[i + 1].x - h) i++;
+    return i;
+  };
+  const textIn = (segs, i) => cleanCell(segs.filter(sg => colIndex(sg) === i).map(sg => sg.text).join(' '));
+  const colY = (segs, i, rowY) => Math.min(...segs.filter(sg => colIndex(sg) === i).map(sg => sg.y ?? rowY), Infinity);
+  const done = list => list.map(p => ({ term: p.term, def: p.def, ok: Boolean(p.term && p.def) }))
+    .filter(p => !looksLikeHeader(p));
+
+  // A column of sentences (far more letters than a word) means: word | sentences | translation.
+  const sentences = cols.some(c => c.letters >= 20);
+  if (sentences) {
+    const termCol = cols.findIndex(c => c.letters < 20), defCol = cols.length - 1;
+    const out = [];
+    let cur = null, lastTermY = -Infinity, lastDefY = -Infinity;
+    for (const { segs, y } of rows) {
+      const term = textIn(segs, termCol), def = textIn(segs, defCol);
+      const ty = colY(segs, termCol, y), dy = colY(segs, defCol, y);
+      if (term) {
+        // The next line of a long word (no translation yet, right below), or a new entry.
+        if (cur && !cur.def && near(ty - lastTermY)) cur.term = cleanCell(cur.term + ' ' + term);
+        else { cur = { term, def: '' }; out.push(cur); }
+        lastTermY = ty;
+      }
+      if (def) {
+        // In a book the translation is often on the line below the word.
+        if (cur && (!cur.def || near(dy - lastDefY))) cur.def = cleanCell(cur.def ? cur.def + ' ' + def : def);
+        else { cur = { term: '', def }; out.push(cur); }
+        lastDefY = dy;
+      }
+    }
+    return done(out);
+  }
+
+  // Lists side by side: columns in pairs (word, translation), each list read top to
+  // bottom. A line with only a word or only a translation continues the line above.
+  // Here a word may sit close to the next column (a long word), so place each word
+  // by where it starts instead of by segment.
+  for (const row of rows) {
+    row.segs = row.segs.flatMap(sg => sg.noise ? [sg] : sg.words.map(w => ({ text: w.text, x0: w.bbox.x0, y: w.bbox.y0, noise: false })));
+  }
+  const out = [];
+  for (let t = 0; t + 1 < cols.length; t += 2) {
+    let cur = null, lastY = -Infinity;
+    for (const { segs, y } of rows) {
+      const term = textIn(segs, t), def = textIn(segs, t + 1);
+      if (!term && !def) continue;
+      if (term && def) { cur = { term, def }; out.push(cur); }
+      else if (cur && near(y - lastY)) {
+        if (term) cur.term = cleanCell(cur.term + ' ' + term); else cur.def = cleanCell(cur.def + ' ' + def);
+      } else { cur = { term, def }; out.push(cur); }
+      lastY = y;
+    }
+  }
+  return done(out);
+}
+
 // OCR lines with word boxes -> pairs. A vocabulary list in a book is two columns:
 // on each line, the widest gap between two words is where the translation starts.
 // lines: [{ text, words: [{ text, bbox: {x0, x1, y0, y1} }] }]
@@ -72,6 +184,8 @@ export function pairsFromOcrLines(lines) {
   if (!usable.length) return [];
   const heights = usable.flatMap(l => l.words.map(w => w.bbox.y1 - w.bbox.y0)).filter(h => h > 0).sort((a, b) => a - b);
   const h = heights[Math.floor(heights.length / 2)] || 20;
+  const threeColumns = pairsFromColumns(usable, h);
+  if (threeColumns) return threeColumns;
   // Where does the right column start? Most lines split near the same x.
   const splits = [];
   const perLine = usable.map(line => {
