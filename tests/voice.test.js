@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pickVoice } from '../js/ui-common.js';
+import { pickVoice, setPreferredVoice } from '../js/ui-common.js';
 
 const v = (name, lang, localService, voiceURI, def = false) => ({ name, lang, localService, voiceURI, default: def });
 const MAC_CHROME = [
@@ -48,4 +48,17 @@ test('Firefox on a Mac: a French word gets a French voice, not the Dutch default
 });
 test('a robotic Eloquence voice only when there is nothing better', () => {
   assert.equal(pickVoice('fr-FR', MAC_FIREFOX.filter(x => x.name !== 'Thomas')).name, 'Jacques');
+});
+
+test('a voice chosen on the Stemmen screen wins', () => {
+  const store = {};
+  globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } };
+  try {
+    setPreferredVoice('fr-FR', 'urn:moz-tts:osx:com.apple.eloquence.fr-FR.Jacques');
+    assert.equal(pickVoice('fr-FR', MAC_FIREFOX).name, 'Jacques');
+    setPreferredVoice('fr-FR', '');
+    assert.equal(pickVoice('fr-FR', MAC_FIREFOX).name, 'Thomas');
+    setPreferredVoice('fr-FR', 'gone');
+    assert.equal(pickVoice('fr-FR', MAC_FIREFOX).name, 'Thomas', 'a chosen voice that is gone: back to automatic');
+  } finally { delete globalThis.localStorage; }
 });
