@@ -61,6 +61,8 @@ const NOVELTY = new Set(['albert', 'bad news', 'bahh', 'bells', 'boing', 'bubble
   'zarvox', 'junior', 'ralph', 'fred', 'kathy', 'princess', 'agnes', 'bruce', 'vicki', 'victoria']);
 const ODD = new Set(['jacques', 'eddy', 'flo', 'grandma', 'grandpa', 'reed', 'rocko', 'sandy', 'shelley']); // Eloquence: robotic
 const baseName = v => String(v.name || '').toLowerCase().replace(/\s*\(.*\)\s*$/, '').trim();
+// All voices the browser offers (for the Stemmen screen).
+export function voiceList() { if (!voices.length) loadVoices(); return voices; }
 export function pickVoice(langTag, list = voices) {
   const tag = langTag.toLowerCase(), base = tag.slice(0, 2);
   const langOf = v => String(v.lang || '').replace('_', '-').toLowerCase();

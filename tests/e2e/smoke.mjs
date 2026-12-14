@@ -219,6 +219,11 @@ async function run(browserType, name, viewport, opts = {}) {
   }
 
   await page.screenshot({ path: `/tmp/e2e-${name}.png`, fullPage: true });
+  assert.equal(await page.innerText('#version'), 'ontwikkelversie');
+  step('stemmen screen');
+  await page.evaluate(() => { location.hash = '#/stemmen'; });
+  await page.waitForSelector('table.voices');
+  assert.match(await page.innerText('main'), /Frans/);
   assert.deepEqual(errors, [], 'no console errors');
   await browser.close();
 }

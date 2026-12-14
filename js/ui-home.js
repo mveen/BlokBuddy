@@ -29,6 +29,7 @@ export async function render(ctx) {
         <h2>Nog geen sets</h2>
         <p class="muted">Maak een set met woordjes, of maak een foto van de woordenlijst in je boek.</p>
       </div>`}
+    <p class="muted small" style="margin-top:24px">Klinkt het voorlezen raar? <a href="#/stemmen">Bekijk de stemmen</a></p>
   `;
   ctx.main.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => {
     if (b.dataset.filter) sessionStorage.setItem('homeFilter', b.dataset.filter); else sessionStorage.removeItem('homeFilter');
