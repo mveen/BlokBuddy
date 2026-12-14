@@ -17,7 +17,17 @@ test('a working engine says the word exactly once', async () => {
   speak('le thé', 'fr', { retryAfter: 50 });
   await wait(150);
   assert.deepEqual(engine.spoken, ['le thé']);
-  assert.ok(engine.resumed >= 1, 'engine is woken up first');
+  assert.equal(engine.cancelled, 0, 'no cancel() when nothing plays (gives a tick in Firefox on a Mac)');
+  assert.equal(engine.resumed, 0, 'no resume() when not paused (same)');
+});
+
+test('a paused engine is woken up first', async () => {
+  reset();
+  engine.paused = true;
+  speak('le thé', 'fr', { retryAfter: 50 });
+  await wait(150);
+  assert.equal(engine.resumed, 1);
+  assert.deepEqual(engine.spoken, ['le thé']);
 });
 
 test('a stuck engine is reset and the word is said again', async () => {
