@@ -53,18 +53,22 @@ if (canSpeak()) {
   loadVoices();
   speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
 }
-// Novelty voices on a Mac (Albert, Bells, Zarvox...) have this voiceURI; real ones
-// are com.apple.voice.* (compact, enhanced or premium).
-const NOVELTY = /com\.apple\.speech\.synthesis\.voice\.|com\.apple\.eloquence\./i;
+// Novelty voices on a Mac (Albert, Bells, Zarvox...), recognised by name: their
+// voiceURI is no help, because Firefox gives every Mac voice an old-style
+// "com.apple.speech.synthesis.voice.*" name, the real ones too.
+const NOVELTY = new Set(['albert', 'bad news', 'bahh', 'bells', 'boing', 'bubbles', 'cellos', 'deranged',
+  'good news', 'hysterical', 'jester', 'organ', 'pipe organ', 'superstar', 'trinoids', 'whisper', 'wobble',
+  'zarvox', 'junior', 'ralph', 'fred', 'kathy', 'princess', 'agnes', 'bruce', 'vicki', 'victoria']);
+const ODD = new Set(['jacques', 'eddy', 'flo', 'grandma', 'grandpa', 'reed', 'rocko', 'sandy', 'shelley']); // Eloquence: robotic
+const baseName = v => String(v.name || '').toLowerCase().replace(/\s*\(.*\)\s*$/, '').trim();
 export function pickVoice(langTag, list = voices) {
-  const base = langTag.slice(0, 2).toLowerCase();
-  const local = list.filter(v => v.localService && !NOVELTY.test(v.voiceURI || '')
-    && (v.lang || '').replace('_', '-').toLowerCase().startsWith(base));
-  if (!local.length) return null;
-  const exact = local.filter(v => v.lang.replace('_', '-').toLowerCase() === langTag.toLowerCase());
-  const pool = exact.length ? exact : local;
-  const score = v => (v.default ? 4 : 0) + (/premium/i.test(v.voiceURI) ? 3 : /enhanced/i.test(v.voiceURI) ? 2 : 0) + (/com\.apple\.voice\./i.test(v.voiceURI) ? 1 : 0);
-  return pool.slice().sort((a, b) => score(b) - score(a))[0];
+  const tag = langTag.toLowerCase(), base = tag.slice(0, 2);
+  const langOf = v => String(v.lang || '').replace('_', '-').toLowerCase();
+  const usable = list.filter(v => langOf(v).startsWith(base) && !NOVELTY.has(baseName(v)));
+  if (!usable.length) return null;
+  const score = v => (v.localService ? 16 : 0) + (ODD.has(baseName(v)) ? 0 : 8) + (langOf(v) === tag ? 4 : 0)
+    + (/premium|enhanced|verbeterd|erweitert|améliorée/i.test(`${v.voiceURI} ${v.name}`) ? 2 : 0) + (v.default ? 1 : 0);
+  return usable.slice().sort((a, b) => score(b) - score(a))[0];
 }
 // Chrome stops speaking after the page has been quiet for a while, or when an
 // utterance object is cleaned up too early: speak() then does nothing until a
@@ -83,8 +87,33 @@ function makeUtterance(text, lang) {
   u.rate = 0.9;
   return u;
 }
+// Firefox on a Mac: the sound output switches off after each word and on again for
+// the next one, which you hear as a tick. Keep it open with an inaudible signal
+// while someone is listening, and let it rest after two quiet minutes.
+const FIREFOX_MAC = typeof navigator !== 'undefined' && /Firefox\//.test(navigator.userAgent) && /Macintosh/.test(navigator.userAgent);
+let audio = null, audioRest = null;
+export function keepAudioAwake(now = FIREFOX_MAC) {
+  if (!now) return;
+  const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
+  if (!AC) return;
+  try {
+    if (!audio) {
+      audio = new AC();
+      const src = audio.createConstantSource ? audio.createConstantSource() : audio.createOscillator();
+      const gain = audio.createGain();
+      gain.gain.value = 0.0001; // far below hearing
+      src.connect(gain).connect(audio.destination);
+      src.start();
+    } else if (audio.state === 'suspended') {
+      audio.resume();
+    }
+    clearTimeout(audioRest);
+    audioRest = setTimeout(() => audio?.suspend(), 120000);
+  } catch { /* no audio: then just speak */ }
+}
 export function speak(text, lang, { retryAfter = 900 } = {}) {
   if (!canSpeak() || !text) return;
+  keepAudioAwake();
   const ss = speechSynthesis;
   clearTimeout(watchdog);
   let started = false;

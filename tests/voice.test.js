@@ -32,3 +32,20 @@ test('prefers an enhanced voice', () => {
 test('no voices yet: let the browser choose', () => {
   assert.equal(pickVoice('de-DE', []), null);
 });
+
+// Firefox on a Mac: every voice has an old-style voiceURI, also the real ones.
+const MAC_FIREFOX = [
+  v('Xander', 'nl-NL', true, 'urn:moz-tts:osx:com.apple.speech.synthesis.voice.xander', true),
+  v('Albert', 'en-US', true, 'urn:moz-tts:osx:com.apple.speech.synthesis.voice.Albert'),
+  v('Thomas', 'fr-FR', true, 'urn:moz-tts:osx:com.apple.speech.synthesis.voice.thomas'),
+  v('Jacques', 'fr-FR', true, 'urn:moz-tts:osx:com.apple.eloquence.fr-FR.Jacques'),
+  v('Grandma (Frans (Frankrijk))', 'fr-FR', true, 'urn:moz-tts:osx:com.apple.eloquence.fr-FR.Grandma'),
+];
+test('Firefox on a Mac: a French word gets a French voice, not the Dutch default', () => {
+  assert.equal(pickVoice('fr-FR', MAC_FIREFOX).name, 'Thomas');
+  assert.equal(pickVoice('nl-NL', MAC_FIREFOX).name, 'Xander');
+  assert.equal(pickVoice('en-GB', MAC_FIREFOX), null, 'only Albert speaks English here: rather no choice than a novelty voice');
+});
+test('a robotic Eloquence voice only when there is nothing better', () => {
+  assert.equal(pickVoice('fr-FR', MAC_FIREFOX.filter(x => x.name !== 'Thomas')).name, 'Jacques');
+});
