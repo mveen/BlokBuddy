@@ -230,7 +230,7 @@ try {
   const chromePath = process.env.CHROME_PATH;
   // ONLY=chromium, ONLY=webkit or ONLY=firefox runs one browser (CI runs them side by side).
   const only = process.env.ONLY;
-  if (only !== 'webkit') {
+  if (!only || only === 'chromium') {
     console.log('chromium laptop');
     await run(pw.chromium, 'chromium-laptop', { width: 1280, height: 800 }, { executablePath: chromePath, ocr: true });
     console.log('chromium phone');
