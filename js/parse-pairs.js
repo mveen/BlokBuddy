@@ -16,7 +16,8 @@ export function cleanCell(s) {
   return String(s ?? '')
     .normalize('NFC')
     .replace(/[|¦]/g, ' ')          // table lines that OCR reads as |
-    .replace(/^[\s•·*·▪►\-–—]+/, '') // bullets at the start
+    .replace(/^[\s•·*·▪►\-–—=:~→⇒]+/, '') // bullets, or a separator ("= bladeren") at the start
+    .replace(/\s+[=:~→⇒\-–—]+$/, '')         // a separator at the end ("browse =")
     .replace(/^\d{1,3}[.)]\s+/, '')  // numbering "1." or "12)"
     .replace(/\s+/g, ' ')
     .trim();
