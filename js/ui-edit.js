@@ -236,6 +236,8 @@ export async function render(ctx, { id, isNew, openImport }) {
             onProgress: (text, f) => { status.innerHTML = `<span class="spinner"></span> ${esc(text)} ${f ? Math.round(f * 100) + '%' : ''}`; },
           });
           review = result.pairs;
+          // Show photos the way they were read (a photo on its side is turned automatically).
+          if (photos.some(p => p.autoRotation)) { for (const p of photos) if (p.autoRotation) { p.rotation = p.autoRotation; delete p.autoRotation; } drawThumbs(); }
           status.innerHTML = review.length
             ? `<p class="muted small">${review.filter(r => r.ok).length} woordparen gevonden. Controleer ze goed: de herkenning maakt soms fouten, vooral bij accenten.</p>`
             : '<p class="error">Er zijn geen woorden gevonden. Probeer een scherpere foto, recht van boven, of draai de foto.</p>';

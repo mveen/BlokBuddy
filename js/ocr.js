@@ -2,10 +2,12 @@
 // The photo never leaves the device. All files are served by this site itself
 // (vendor/tesseract, vendor/tesseract-core, vendor/tessdata), nothing from a CDN.
 import { LANGUAGES } from './sets.js';
-import { pairsFromOcrLines, looksLikeNoise } from './parse-pairs.js';
+import { pairsFromOcrLines, looksLikeNoise, looksLikeHeader } from './parse-pairs.js';
 
 const BASE = new URL('../vendor/', import.meta.url).href;
 const MAX_SIDE = 2400;
+// Below this (Tesseract's own 0-100 score) a photo may be lying on its side.
+const LOW_CONFIDENCE = 65;
 
 let loading = null;
 function loadTesseract() {
@@ -89,13 +91,14 @@ export async function recognizePhotos(photos, { termLang, defLang, onProgress = 
   const Tesseract = await loadTesseract();
   let current = 0;
   let pass = 0;
+  let passes = 2;
   const worker = await Tesseract.createWorker(ocrLanguages(termLang, defLang), 1, {
     workerPath: BASE + 'tesseract/worker.min.js',
     corePath: BASE + 'tesseract-core/',
     langPath: BASE + 'tessdata',
     gzip: true,
     logger: m => {
-      if (m.status === 'recognizing text') onProgress(`Foto ${current + 1} van ${photos.length} lezen…`, (current + (pass + (m.progress ?? 0)) / 2) / photos.length);
+      if (m.status === 'recognizing text') onProgress(`Foto ${current + 1} van ${photos.length} lezen…`, (current + Math.min(1, (pass + (m.progress ?? 0)) / passes)) / photos.length);
       else if (m.status) onProgress('Tekstherkenning voorbereiden…', 0);
     },
   });
@@ -104,21 +107,41 @@ export async function recognizePhotos(photos, { termLang, defLang, onProgress = 
     await worker.setParameters({ preserve_interword_spaces: '1', tessedit_pageseg_mode: '6' });
     const pairs = [];
     const texts = [];
+    const allLines = [];
     for (current = 0; current < photos.length; current++) {
-      // Read the photo as it is and with stronger contrast; keep the reading that
-      // Tesseract itself is most sure of (each helps with different photos).
-      let data = null;
-      for (const stretch of [false, true]) {
-        pass = stretch ? 1 : 0;
-        const canvas = await fileToCanvas(photos[current].file, photos[current].rotation ?? 0, stretch);
+      const photo = photos[current];
+      const read = async (rotation, stretch) => {
+        const canvas = await fileToCanvas(photo.file, rotation, stretch);
         const r = (await worker.recognize(canvas, {}, { text: true, blocks: true })).data;
-        if (!data || (r.confidence ?? 0) > (data.confidence ?? 0)) data = r;
+        pass++;
+        return r;
+      };
+      pass = 0;
+      passes = 2;
+      let rotation = photo.rotation ?? 0;
+      let data = await read(rotation, false);
+      // A photo on its side (a page shot in landscape) reads as nonsense. If the user
+      // did not turn it and Tesseract is unsure, try it a quarter turn both ways and
+      // keep the way it reads best.
+      if (!photo.rotation && (data.confidence ?? 0) < LOW_CONFIDENCE) {
+        passes = 4;
+        for (const r of [90, 270]) {
+          const d = await read(r, false);
+          if ((d.confidence ?? 0) > (data.confidence ?? 0) + 10) { data = d; rotation = r; }
+        }
+        photo.autoRotation = rotation;
       }
+      // Also read it with stronger contrast; keep the reading that Tesseract itself
+      // is most sure of (each helps with different photos).
+      const stretched = await read(rotation, true);
+      if ((stretched.confidence ?? 0) > (data.confidence ?? 0)) data = stretched;
       texts.push(data.text ?? '');
-      pairs.push(...pairsFromOcrLines(linesFromBlocks(data.blocks)).filter(p => !looksLikeNoise(p)));
+      const lines = linesFromBlocks(data.blocks);
+      allLines.push(lines);
+      pairs.push(...pairsFromOcrLines(lines).filter(p => !looksLikeNoise(p) && !looksLikeHeader(p)));
     }
     onProgress('Klaar', 1);
-    return { pairs, text: texts.join('\n') };
+    return { pairs, text: texts.join('\n'), lines: allLines };
   } finally {
     await worker.terminate();
   }
