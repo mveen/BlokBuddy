@@ -66,23 +66,47 @@ export function pickVoice(langTag, list = voices) {
   const score = v => (v.default ? 4 : 0) + (/premium/i.test(v.voiceURI) ? 3 : /enhanced/i.test(v.voiceURI) ? 2 : 0) + (/com\.apple\.voice\./i.test(v.voiceURI) ? 1 : 0);
   return pool.slice().sort((a, b) => score(b) - score(a))[0];
 }
-export function speak(text, lang) {
-  if (!canSpeak() || !text) return;
+// Chrome stops speaking after the page has been quiet for a while, or when an
+// utterance object is cleaned up too early: speak() then does nothing until a
+// refresh. So: keep the utterance alive, wake the engine first, and if the voice
+// has not started after a moment, reset the engine and try once more.
+let current = null;
+let watchdog = null;
+function makeUtterance(text, lang) {
   const u = new SpeechSynthesisUtterance(text);
   u.lang = LANGUAGES[lang]?.speech ?? 'nl-NL';
   // Use a voice of the computer itself. Without a choice Chrome takes its online
   // "Google" voice: that sends the word to Google and ends with a tick.
+  if (!voices.length) loadVoices();
   const v = pickVoice(u.lang);
   if (v) u.voice = v;
   u.rate = 0.9;
-  // Chrome drops a speak() that comes right after cancel(): only cancel when
-  // something is playing, and then wait a moment.
-  if (speechSynthesis.speaking || speechSynthesis.pending) {
-    speechSynthesis.cancel();
-    setTimeout(() => speechSynthesis.speak(u), 60);
-  } else {
-    speechSynthesis.speak(u);
-  }
+  return u;
+}
+export function speak(text, lang, { retryAfter = 900 } = {}) {
+  if (!canSpeak() || !text) return;
+  const ss = speechSynthesis;
+  clearTimeout(watchdog);
+  let started = false;
+  const u = makeUtterance(text, lang);
+  u.onstart = () => { started = true; };
+  u.onend = u.onerror = () => { if (current === u) current = null; };
+  current = u; // a reference, so the browser does not throw it away mid-speech
+  const busy = ss.speaking || ss.pending;
+  if (busy) ss.cancel();
+  ss.resume?.(); // wakes an engine that fell asleep (paused) while the page was idle
+  // Chrome drops a speak() that comes right after cancel(): then wait a moment.
+  if (busy) setTimeout(() => ss.speak(u), 60); else ss.speak(u);
+  // Nothing started? The engine is stuck: reset it and say the word once more.
+  watchdog = setTimeout(() => {
+    if (started || current !== u) return;
+    ss.cancel();
+    ss.resume?.();
+    const again = makeUtterance(text, lang);
+    again.onend = again.onerror = () => { if (current === again) current = null; };
+    current = again;
+    setTimeout(() => ss.speak(again), 60);
+  }, retryAfter);
 }
 export function speakButton(text, lang, label = 'Voorlezen') {
   if (!canSpeak()) return '';

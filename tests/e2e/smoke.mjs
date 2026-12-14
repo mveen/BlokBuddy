@@ -27,7 +27,7 @@ async function run(browserType, name, viewport, opts = {}) {
   // Record read-aloud calls instead of speaking (headless browsers have no voice).
   await context.addInitScript(() => {
     window.__spoken = [];
-    const fake = { speaking: false, pending: false, cancel() {}, getVoices: () => [], speak(u) { window.__spoken.push([u.text, u.lang]); } };
+    const fake = { speaking: false, pending: false, cancel() {}, getVoices: () => [], speak(u) { window.__spoken.push([u.text, u.lang]); setTimeout(() => u.onstart?.(), 10); } };
     Object.defineProperty(window, 'speechSynthesis', { value: fake, configurable: true });
     if (!window.SpeechSynthesisUtterance) window.SpeechSynthesisUtterance = function (t) { this.text = t; };
   });
