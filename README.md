@@ -5,7 +5,7 @@ Een eigen studiesite in de stijl van Quizlet: sets met woordjes of begrippen, en
 - **Kaarten**: omdraaien, vorige/volgende, schudden, kiezen welke kant eerst. Sorteren in *Ken ik* en *Nog lastig*; lastige kaarten (★) kun je apart oefenen.
 - **Leren**: rondes van 7 kaarten. Eerst meerkeuze, daarna zelf typen. Wat fout gaat komt terug tot het goed is.
 - **Toets**: zelf typen, meerkeuze en waar/niet waar door elkaar, met een cijfer (1 tot 10) en een lijst van wat fout ging.
-- **Antwoordcontrole**: een getypt antwoord is alleen goed als het precies klopt, met accenten (é, è, ç, œ...). Bij alleen een accentfout zegt de site "Let op de accenten" en wijst de letter aan. Hoofdletters tellen niet mee, behalve als je dat per set aanzet (standaard aan bij Duits). Meer goede antwoorden: scheid ze met `;` of `/` (`mooi; knap`).
+- **Antwoordcontrole**: een getypt antwoord is alleen goed als het precies klopt, met accenten (é, è, ç, œ...). Bij alleen een accentfout zegt de site "Let op de accenten" en wijst de letter aan. Hoofdletters tellen niet mee, behalve als je dat per set aanzet (standaard aan bij Duits). Meer goede antwoorden: scheid ze met `;`, `,` of `/` (`mooi, knap`).
 - **Accenten typen**: knoppen met é è ê à ç œ ... boven het toetsenbord (ook op de telefoon), ⇧ voor een hoofdletter.
 - **Set van een foto**: maak een foto van de woordenlijst in het boek. De site leest woord en vertaling (in de browser, met de open-source tekstherkenning Tesseract; de foto verlaat het apparaat niet). Daarna controleer je de lijst en vink je aan wat erin moet.
 - **Tekst plakken**: `le chien - de hond`, `=`, `:` of tab als scheiding.

@@ -58,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, webkit]
+        browser: [chromium, webkit, firefox]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -66,19 +66,19 @@ jobs:
           node-version: 22
       - name: Playwright installeren (buiten de repo)
         run: npm install --prefix "$PW_DIR" --no-audit --no-fund playwright@$PLAYWRIGHT_VERSION
-      - name: WebKit uit de cache
-        if: matrix.browser == 'webkit'
+      - name: Browser uit de cache
+        if: matrix.browser != 'chromium'
         id: pwcache
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: pw-webkit-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
-      - name: WebKit installeren
-        if: matrix.browser == 'webkit' && steps.pwcache.outputs.cache-hit != 'true'
-        run: '"$PW_DIR/node_modules/.bin/playwright" install webkit'
-      - name: Systeembibliotheken voor WebKit
-        if: matrix.browser == 'webkit'
-        run: '"$PW_DIR/node_modules/.bin/playwright" install-deps webkit'
+          key: pw-${{ matrix.browser }}-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
+      - name: Browser installeren
+        if: matrix.browser != 'chromium' && steps.pwcache.outputs.cache-hit != 'true'
+        run: '"$PW_DIR/node_modules/.bin/playwright" install ${{ matrix.browser }}'
+      - name: Systeembibliotheken voor de browser
+        if: matrix.browser != 'chromium'
+        run: '"$PW_DIR/node_modules/.bin/playwright" install-deps ${{ matrix.browser }}'
       - name: Browsertest (demo-modus)
         run: |
           if [ "${{ matrix.browser }}" = chromium ]; then export CHROME_PATH="$(which google-chrome)"; fi

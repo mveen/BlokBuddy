@@ -228,15 +228,19 @@ const DEMO_CONFIG = "export const firebaseConfig = { apiKey: 'VUL-IN' };\nexport
 const server = await startServer(PORT, { overrides: { '/js/firebase-config.js': DEMO_CONFIG } });
 try {
   const chromePath = process.env.CHROME_PATH;
-  // ONLY=chromium or ONLY=webkit runs one browser (CI runs them side by side).
+  // ONLY=chromium, ONLY=webkit or ONLY=firefox runs one browser (CI runs them side by side).
   const only = process.env.ONLY;
-  if (only !== 'webkit') {
+  if (!only || only === 'chromium') {
     console.log('chromium laptop');
     await run(pw.chromium, 'chromium-laptop', { width: 1280, height: 800 }, { executablePath: chromePath, ocr: true });
     console.log('chromium phone');
     await run(pw.chromium, 'chromium-phone', { width: 390, height: 844 }, { executablePath: chromePath });
   }
-  if (only !== 'chromium' && (process.env.WEBKIT === '1' || only === 'webkit')) {
+  if (only === 'firefox' || (!only && process.env.FIREFOX === '1')) {
+    console.log('firefox laptop');
+    await run(pw.firefox, 'firefox-laptop', { width: 1280, height: 800 });
+  }
+  if (only !== 'chromium' && only !== 'firefox' && (process.env.WEBKIT === '1' || only === 'webkit')) {
     console.log('webkit phone');
     await run(pw.webkit, 'webkit-phone', { width: 390, height: 844 });
   }

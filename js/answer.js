@@ -7,7 +7,7 @@
 //   - the kind of apostrophe or quote (phones type ’ instead of ');
 //   - the Unicode form of a letter (é as one character or as e + accent);
 //   - upper/lower case, unless the set says case counts (German nouns).
-// Several correct answers can be given in the card, separated by " / " or ";".
+// Several correct answers can be given in the card, separated by ";", "," or "/".
 
 const APOSTROPHES = /[‘’‚‛ʼ`´′]/g;
 const QUOTES = /[“”„‟«»″]/g;
@@ -32,15 +32,20 @@ export function stripAccents(s) {
 }
 
 // The answers that count as right for a card text: the whole text, and every part
-// between " / " or ";". Parts that are empty are ignored.
+// between ";", "," or "/" (asked by the girls, 2026-12-14: "ander, andere" accepts
+// "ander" too). Parts that are empty are ignored.
 export function acceptedAnswers(expected) {
   const whole = String(expected ?? '').trim();
   const parts = [];
+  // "son/sa" means either; "km/h" and "1,5" are one answer (a part of one letter is no answer).
+  const split = (piece, sep) => {
+    const p = piece.split(sep).map(x => x.trim());
+    return p.length > 1 && p.every(x => [...x].length >= 2) ? p : [piece];
+  };
   for (const piece of whole.split(';').map(p => p.trim()).filter(Boolean)) {
-    const slash = piece.split('/').map(p => p.trim());
-    // "son/sa" means either; "km/h" is one answer (a part of one letter is no answer).
-    if (slash.length > 1 && slash.every(p => [...p].length >= 2)) parts.push(...slash);
-    else parts.push(piece);
+    const commaParts = split(piece, ',');
+    if (commaParts.length > 1) parts.push(piece);
+    for (const c of commaParts) parts.push(...split(c, '/'));
   }
   return [...new Set([whole, ...parts])].filter(Boolean);
 }
