@@ -10,12 +10,15 @@ import * as edit from './ui-edit.js';
 import * as cardsView from './ui-cards.js';
 import * as learnView from './ui-learn.js';
 import * as testView from './ui-test.js';
+import * as voicesView from './ui-voices.js';
+import { VERSION } from './version.js';
 
 export const APP_VERSION = '1.0.0';
 
 const routes = [
   [/^#?\/?$/, home],
   [/^#\/nieuw$/, edit, () => ({ isNew: true })],
+  [/^#\/stemmen$/, voicesView],
   [/^#\/nieuw\/foto$/, edit, () => ({ isNew: true, openImport: 'photo' })],
   [/^#\/set\/([\w-]+)$/, setView, m => ({ id: m[1] })],
   [/^#\/set\/([\w-]+)\/bewerken$/, edit, m => ({ id: m[1] })],
@@ -79,6 +82,8 @@ function renderHeader(ctx) {
 
 export async function start() {
   const main = document.getElementById('main');
+  const v = document.getElementById('version');
+  if (v) { v.textContent = VERSION; v.title = 'Versie van de site'; }
   installAccentBar();
   let store;
   try {

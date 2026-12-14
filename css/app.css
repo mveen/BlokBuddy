@@ -220,3 +220,9 @@ textarea.input { min-height: 140px; resize: vertical; }
 .mode__icon { display: flex; justify-content: center; color: var(--accent); }
 .btn .icon { flex: 0 0 auto; }
 .dropzone--over { border-color: var(--accent); background: var(--accent-soft); }
+
+/* Stemmen screen */
+.voices { width: 100%; border-collapse: collapse; margin: 8px 0 16px; font-size: .95rem; }
+.voices td, .voices th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line, #e5e7eb); vertical-align: middle; }
+
+.top__version { margin-left: 10px; font-size: .75rem; color: var(--muted, #6b7280); white-space: nowrap; }

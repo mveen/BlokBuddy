@@ -97,6 +97,10 @@ jobs:
         run: |
           mkdir _site
           cp -r index.html manifest.json icon.svg icon-192.png icon-512.png css js vendor _site/
+      - name: Versie invullen (publicatietijd in Nederlandse tijd + commit)
+        run: |
+          echo "export const VERSION = '$(TZ=Europe/Amsterdam date +'%d-%m %H:%M') · ${GITHUB_SHA::7}';" > _site/js/version.js
+          cat _site/js/version.js
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
