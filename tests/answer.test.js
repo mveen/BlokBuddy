@@ -59,6 +59,21 @@ test('alternatives with / and ;', () => {
   assert.equal(checkAnswer('mooi; knap', 'mooi; knap').correct, true);
 });
 
+test('alternatives with a comma (2026-12-14)', () => {
+  assert.deepEqual(acceptedAnswers('ander, andere'), ['ander, andere', 'ander', 'andere']);
+  assert.equal(checkAnswer('ander', 'ander, andere').correct, true);
+  assert.equal(checkAnswer('andere', 'ander, andere').correct, true);
+  assert.equal(checkAnswer('ander, andere', 'ander, andere').correct, true);
+  assert.equal(checkAnswer('de tocht', 'de wandeling, de tocht').correct, true);
+  assert.equal(checkAnswer('blesse', 'blessé, blessée').correct, false, 'accents still count');
+  assert.equal(checkAnswer('omtrent', 'rondom, ongeveer / omtrent').correct, true);
+});
+
+test('1,5 is one answer, not 1 or 5', () => {
+  assert.deepEqual(acceptedAnswers('1,5'), ['1,5']);
+  assert.equal(checkAnswer('5', '1,5').correct, false);
+});
+
 test('km/h is one answer, not km or h', () => {
   assert.deepEqual(acceptedAnswers('km/h'), ['km/h']);
   assert.equal(checkAnswer('km', 'km/h').correct, false);
