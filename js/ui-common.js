@@ -63,7 +63,18 @@ const ODD = new Set(['jacques', 'eddy', 'flo', 'grandma', 'grandpa', 'reed', 'ro
 const baseName = v => String(v.name || '').toLowerCase().replace(/\s*\(.*\)\s*$/, '').trim();
 // All voices the browser offers (for the Stemmen screen).
 export function voiceList() { if (!voices.length) loadVoices(); return voices; }
+// A voice chosen by hand on the Stemmen screen, per language, on this device only.
+// (Firefox on a Mac lists voices that are not installed and then speaks with the
+// Dutch default voice; then you pick one that works.)
+const PREF = 'blokbuddy.voice.';
+export function preferredVoiceURI(langTag) { try { return localStorage.getItem(PREF + langTag.slice(0, 2).toLowerCase()); } catch { return null; } }
+export function setPreferredVoice(langTag, voiceURI) {
+  try { if (voiceURI) localStorage.setItem(PREF + langTag.slice(0, 2).toLowerCase(), voiceURI); else localStorage.removeItem(PREF + langTag.slice(0, 2).toLowerCase()); } catch { /* private mode */ }
+}
 export function pickVoice(langTag, list = voices) {
+  const wanted = preferredVoiceURI(langTag);
+  const own = wanted && list.find(v => v.voiceURI === wanted);
+  if (own) return own;
   const tag = langTag.toLowerCase(), base = tag.slice(0, 2);
   const langOf = v => String(v.lang || '').replace('_', '-').toLowerCase();
   const usable = list.filter(v => langOf(v).startsWith(base) && !NOVELTY.has(baseName(v)));
@@ -89,33 +100,8 @@ function makeUtterance(text, lang) {
   u.rate = 0.9;
   return u;
 }
-// Firefox on a Mac: the sound output switches off after each word and on again for
-// the next one, which you hear as a tick. Keep it open with an inaudible signal
-// while someone is listening, and let it rest after two quiet minutes.
-const FIREFOX_MAC = typeof navigator !== 'undefined' && /Firefox\//.test(navigator.userAgent) && /Macintosh/.test(navigator.userAgent);
-let audio = null, audioRest = null;
-export function keepAudioAwake(now = FIREFOX_MAC) {
-  if (!now) return;
-  const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
-  if (!AC) return;
-  try {
-    if (!audio) {
-      audio = new AC();
-      const src = audio.createConstantSource ? audio.createConstantSource() : audio.createOscillator();
-      const gain = audio.createGain();
-      gain.gain.value = 0.0001; // far below hearing
-      src.connect(gain).connect(audio.destination);
-      src.start();
-    } else if (audio.state === 'suspended') {
-      audio.resume();
-    }
-    clearTimeout(audioRest);
-    audioRest = setTimeout(() => audio?.suspend(), 120000);
-  } catch { /* no audio: then just speak */ }
-}
 export function speak(text, lang, { retryAfter = 900 } = {}) {
   if (!canSpeak() || !text) return;
-  keepAudioAwake();
   const ss = speechSynthesis;
   clearTimeout(watchdog);
   let started = false;
