@@ -1,6 +1,7 @@
 // One set: the three ways to study, the list of cards, edit and delete.
 import { icon } from './icons.js';
-import { esc, speakButton, wireSpeak, twoStep, toast, saveSoon } from './ui-common.js';
+import { esc, speakButton, wireSpeak, twoStep, toast, saveSoon, canSpeak } from './ui-common.js';
+import { dueCards } from './review.js';
 import { normalizeProgress, progressSummary, langLabel } from './sets.js';
 import { formatMark } from './test-engine.js';
 
@@ -15,25 +16,38 @@ export async function render(ctx, { id }) {
   const { set, progress } = await loadSet(ctx, id);
   const { total, mastered, hard } = progressSummary(set, progress);
   const last = progress.lastTest;
+  const due = dueCards(set, progress).length;
+  const hideDefs = sessionStorage.getItem('hideDefs') === '1';
   ctx.main.innerHTML = `
     <a class="linkBtn" href="#/">← Mijn sets</a>
     <span class="tag">${esc(set.subject)}</span>
     <h1>${esc(set.title)}</h1>
-    <p class="muted small">${total} kaarten · ${esc(langLabel(set.termLang))} – ${esc(langLabel(set.defLang))}${mastered ? ` · ${mastered} van ${total} gekend` : ''}${last ? ` · laatste toets: ${esc(formatMark(last.mark))}` : ''}</p>
+    <p class="muted small">${total} kaarten · ${esc(langLabel(set.termLang))} – ${esc(langLabel(set.defLang))}${last ? ` · laatste toets: ${esc(formatMark(last.mark))}` : ''}</p>
+    ${total ? `<div class="setProgress">
+      <div class="row" style="justify-content:space-between"><span class="small"><b>${mastered} van ${total} gekend</b></span><span class="small muted">${total ? Math.round((mastered / total) * 100) : 0}%</span></div>
+      <div class="bar bar--big"><span style="width:${total ? (mastered / total) * 100 : 0}%"></span></div>
+      <div class="row" style="margin-top:12px">
+        ${due ? `<a class="btn" id="reviewBtn" href="#/set/${esc(id)}/herhalen">${icon('calendar', 18)} Herhaal ${due} ${due === 1 ? 'woord' : 'woorden'} van vandaag</a>` : ''}
+        <a class="btn ${due ? 'btn--soft' : ''}" id="goOn" href="#/set/${esc(id)}/leren">${mastered && mastered < total ? 'Verder leren' : mastered === total ? 'Nog een keer leren' : 'Begin met leren'}</a>
+      </div>
+    </div>` : ''}
     <nav class="modes" aria-label="Oefenen">
       <a class="mode" href="#/set/${esc(id)}/kaarten"><span class="mode__icon">${icon('cards', 28)}</span>Kaarten</a>
       <a class="mode" href="#/set/${esc(id)}/leren"><span class="mode__icon">${icon('target', 28)}</span>Leren</a>
       <a class="mode" href="#/set/${esc(id)}/typen"><span class="mode__icon">${icon('keyboard', 28)}</span>Typen</a>
+      ${canSpeak() ? `<a class="mode" href="#/set/${esc(id)}/luisteren"><span class="mode__icon">${icon('ear', 28)}</span>Luisteren</a>` : ''}
       <a class="mode" href="#/set/${esc(id)}/toets"><span class="mode__icon">${icon('test', 28)}</span>Toets</a>
     </nav>
     <div class="row" style="margin:16px 0 8px">
       <h2 class="grow" style="margin:0">Kaarten${hard ? ` <span class="tag tag--warn">${hard} lastig</span>` : ''}</h2>
+      <button type="button" class="btn btn--ghost btn--small" id="hideDefs" aria-pressed="${hideDefs}">${icon('eye', 16)} ${hideDefs ? 'Vertalingen tonen' : 'Vertalingen verbergen'}</button>
       <a class="btn btn--ghost btn--small" href="#/set/${esc(id)}/bewerken">${icon('pencil', 16)} Bewerken</a>
     </div>
-    <ul class="termList">
+    ${hideDefs ? '<p class="muted small" style="margin:0 0 8px">Tik op een vertaling om te spieken.</p>' : ''}
+    <ul class="termList${hideDefs ? ' termList--hidden' : ''}">
       ${set.cards.map(c => `<li class="termRow">
         <div class="termRow__t">${esc(c.term)}</div>
-        <div class="termRow__d">${esc(c.def)}</div>
+        <div class="termRow__d" ${hideDefs ? 'tabindex="0" role="button" aria-label="Toon vertaling"' : ''}>${esc(c.def)}</div>
         <div class="termRow__actions row" style="flex-wrap:nowrap;gap:0">
           ${speakButton(c.term, set.termLang)}
           <button type="button" class="iconBtn ${progress.hard[c.id] ? 'on' : ''}" data-hard="${esc(c.id)}" aria-pressed="${progress.hard[c.id] ? 'true' : 'false'}" title="Lastig: apart oefenen" aria-label="Markeer als lastig">${progress.hard[c.id] ? '★' : '☆'}</button>
@@ -45,6 +59,17 @@ export async function render(ctx, { id }) {
       ${mastered || hard ? '<button type="button" class="btn btn--ghost btn--small" id="resetProgress">Voortgang wissen</button>' : ''}
     </div>`;
   wireSpeak(ctx.main);
+  ctx.main.querySelector('#hideDefs').addEventListener('click', () => {
+    sessionStorage.setItem('hideDefs', hideDefs ? '0' : '1');
+    render(ctx, { id });
+  });
+  if (hideDefs) {
+    const reveal = el => { el.classList.add('shown'); el.removeAttribute('role'); el.setAttribute('aria-label', el.textContent); };
+    ctx.main.querySelectorAll('.termList--hidden .termRow__d').forEach(el => {
+      el.addEventListener('click', () => reveal(el));
+      el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); reveal(el); } });
+    });
+  }
   ctx.main.querySelectorAll('[data-hard]').forEach(b => b.addEventListener('click', async () => {
     const cid = b.dataset.hard;
     if (progress.hard[cid]) delete progress.hard[cid]; else progress.hard[cid] = true;
@@ -60,7 +85,7 @@ export async function render(ctx, { id }) {
   });
   const reset = ctx.main.querySelector('#resetProgress');
   if (reset) twoStep(reset, async () => {
-    await saveSoon(ctx.store.saveProgress(ctx.user.uid, id, { stages: {}, hard: {}, lastTest: null }));
+    await saveSoon(ctx.store.saveProgress(ctx.user.uid, id, { stages: {}, hard: {}, lastTest: null, review: {} }));
     toast('Voortgang gewist');
     render(ctx, { id });
   });

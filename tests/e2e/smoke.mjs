@@ -98,8 +98,18 @@ async function run(browserType, name, viewport, opts = {}) {
   await page.waitForTimeout(150);
   assert.deepEqual(await page.evaluate(() => window.__spoken), [['le thé', 'fr-FR']]);
 
+  step('hide translations on the set page');
+  await page.click('#hideDefs');
+  await page.waitForSelector('.termList--hidden');
+  await page.locator('.termRow__d').first().click();
+  await page.waitForSelector('.termRow__d.shown');
+  await page.click('#hideDefs');
+  await page.waitForSelector('.termList:not(.termList--hidden)');
+
   step('learn');
   await page.click('a.mode[href$="/leren"]');
+  await page.waitForSelector('.studyBar');
+  assert.equal(await page.locator('header.top').isVisible(), false, 'focus mode hides the site header');
   await page.click('#start');
   let sawAccentFeedback = false, guard = 0;
   while (guard++ < 80) {
@@ -123,7 +133,15 @@ async function run(browserType, name, viewport, opts = {}) {
         assert.match(await page.locator('.feedback__title').innerText(), /accenten/);
         assert.ok(await page.locator('.diff mark').count() > 0);
         sawAccentFeedback = true;
-        await page.click('#cont');
+        // First type the right answer over; the button stays off until it is exact.
+        await page.waitForSelector('#retype');
+        assert.equal(await page.locator('#cont').isDisabled(), true);
+        await page.fill('#retype', answer.normalize('NFD').replace(/[̀-ͯ]/g, '').replace('œ', 'oe'));
+        await page.press('#retype', 'Enter');
+        await page.waitForSelector('#retypeMsg:has-text("Nog niet")');
+        await page.fill('#retype', answer);
+        assert.equal(await page.locator('#cont').isDisabled(), false);
+        await page.press('#retype', 'Enter');
         continue;
       }
       await page.fill('#answer', answer.replace("'", '’')); // a phone apostrophe is fine
@@ -140,17 +158,86 @@ async function run(browserType, name, viewport, opts = {}) {
   await page.waitForSelector('#typeOnly:checked', { state: 'attached' });
   await page.click('.dirPick__opt:has(input[value="def"])');
   await page.click('#start');
-  for (let i = 0; i < WORDS.length; i++) {
-    await page.waitForSelector('#answer');
+  let typed = 0, usedHint = false;
+  for (let guard = 0; guard < 20; guard++) {
+    await page.waitForSelector('#answer, .result');
+    if (await page.locator('#nextRound').count()) { await page.click('#nextRound'); continue; }
+    if (await page.locator('.result').count()) break;
     assert.equal(await page.locator('.choice').count(), 0);
     const prompt = (await page.locator('.question__prompt span').first().innerText()).trim();
     assert.ok(byTerm[prompt], `prompt should be French: ${prompt}`);
+    if (!usedHint) {
+      // A hint shows the first letter of every word; with a hint the card comes back.
+      await page.click('#hintBtn');
+      const hint = await page.locator('.hint__text').innerText();
+      assert.match(hint, /_/);
+      assert.equal(hint[0], byTerm[prompt][0]);
+      usedHint = true;
+    }
     await page.fill('#answer', byTerm[prompt]);
+    await page.press('#answer', 'Enter');
+    typed++;
+    await page.waitForSelector('.feedback--ok');
+    await page.waitForSelector('.feedback--ok', { state: 'detached' });
+  }
+  assert.equal(typed, WORDS.length + 1, 'the card with a hint came back');
+  await page.waitForSelector('.result');
+
+  step('luisteren: the voice says the word, you type it');
+  await page.goto(setUrl + '/luisteren');
+  await page.click('#start');
+  for (let i = 0; i < WORDS.length; i++) {
+    await page.waitForSelector('#answer');
+    await page.waitForTimeout(80);
+    const said = await page.evaluate(() => window.__spoken.at(-1));
+    assert.equal(said[1], 'fr-FR');
+    assert.ok(byTerm[said[0]], `spoke a French word: ${said[0]}`);
+    await page.fill('#answer', said[0]);
     await page.press('#answer', 'Enter');
     await page.waitForSelector('.feedback--ok');
     await page.waitForSelector('.feedback--ok', { state: 'detached' });
   }
   await page.waitForSelector('.result');
+
+  step('herhalen: two days later the learned words are due');
+  await page.goto(setUrl);
+  await page.waitForSelector('.modes');
+  assert.equal(await page.locator('#reviewBtn').count(), 0, 'nothing due today');
+  await page.clock.setFixedTime(Date.now() + 2 * 86400000);
+  await page.reload();
+  await page.waitForSelector('#reviewBtn');
+  assert.match(await page.locator('#reviewBtn').innerText(), /5 woorden/);
+  await page.click('#reviewBtn');
+  await page.click('#start');
+  let wrongReview = false;
+  for (let guard = 0; guard < 20; guard++) {
+    await page.waitForSelector('#answer, .result');
+    if (await page.locator('.result:has-text("Klaar met herhalen")').count()) break;
+    if (await page.locator('#nextRound').count()) { await page.click('#nextRound'); continue; }
+    const prompt = (await page.locator('.question__prompt span').first().innerText()).trim();
+    const answer = byDef[prompt] ?? byTerm[prompt];
+    if (!wrongReview) {
+      await page.fill('#answer', 'fout');
+      await page.press('#answer', 'Enter');
+      await page.fill('#retype', answer);
+      await page.press('#retype', 'Enter');
+      wrongReview = true;
+      continue;
+    }
+    await page.fill('#answer', answer);
+    await page.press('#answer', 'Enter');
+    await page.waitForSelector('.feedback--ok');
+    await page.waitForSelector('.feedback--ok', { state: 'detached' });
+  }
+  await page.waitForSelector('text=Klaar met herhalen');
+  await page.goto(setUrl);
+  await page.waitForSelector('.modes');
+  assert.equal(await page.locator('#reviewBtn').count(), 0, 'all repeated for today');
+  // The wrong one comes back tomorrow, the others later.
+  await page.clock.setFixedTime(Date.now() + 3 * 86400000);
+  await page.reload();
+  await page.waitForSelector('#reviewBtn');
+  assert.match(await page.locator('#reviewBtn').innerText(), /1 woord/);
   await page.goto(setUrl);
   await page.waitForSelector('.modes');
 
@@ -189,6 +276,40 @@ async function run(browserType, name, viewport, opts = {}) {
   assert.equal(await page.locator('#resultList .feedback--bad').count(), 1);
   await page.check('#onlyWrong');
   assert.equal(await page.locator('#resultList > li:visible').count(), 1);
+  assert.match(await page.locator('.ring').getAttribute('aria-label'), /80%/);
+  assert.match(await page.innerText('.scoreRow'), /Jouw tijd/);
+
+  step('test with koppelen (match) only');
+  await page.click('#newTest');
+  await page.waitForSelector('#setup');
+  for (const t of ['written', 'choice', 'truefalse']) await page.uncheck(`input[name="type"][value="${t}"]`);
+  await page.check('input[name="type"][value="match"]');
+  await page.fill('#count', '5');
+  await page.click('#setup button[type="submit"]');
+  await page.waitForSelector('.matchRow');
+  assert.equal(await page.locator('.matchRow').count(), 5);
+  assert.match(await page.innerText('.qCount'), /1–5 van 5/);
+  for (const row of await page.locator('.matchRow').all()) {
+    const prompt = (await row.locator('label').innerText()).trim();
+    await row.locator('select').selectOption({ label: byDef[prompt] ?? byTerm[prompt] });
+  }
+  assert.equal(await page.innerText('#answered'), '5 / 5');
+  await page.click('#testForm button[type="submit"]');
+  await page.waitForSelector('.big');
+  assert.equal(await page.locator('.big').innerText(), '10,0');
+
+  step('header: name and log out (laptop) or a round menu button (phone)');
+  await page.click('#closeStudy');
+  await page.waitForSelector('.modes');
+  if (viewport.width < 560) {
+    assert.equal(await page.locator('#logout').isVisible(), false);
+    await page.click('.userMenu__btn');
+    await page.waitForSelector('#logoutMenu', { state: 'visible' });
+    await page.click('.top__brand');
+  } else {
+    assert.equal(await page.locator('#logout').isVisible(), true);
+    assert.equal(await page.locator('.userMenu').isVisible(), false);
+  }
 
   if (opts.ocr) {
     step('photo recognition');

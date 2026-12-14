@@ -1,7 +1,7 @@
 // Kaarten (flashcards): flip, next/previous, shuffle, which side first, and
 // sorting into "ken ik" and "nog lastig" (lastig is saved and can be practised apart).
 import { icon } from './icons.js';
-import { esc, speakButton, wireSpeak, saveSoon } from './ui-common.js';
+import { esc, speakButton, wireSpeak, saveSoon, studyBar } from './ui-common.js';
 import { shuffle } from './learn-engine.js';
 import { loadSet } from './ui-set.js';
 import { langLabel, cardsForMode } from './sets.js';
@@ -21,8 +21,7 @@ export async function render(ctx, { id }) {
     const c = deck[pos];
     const back = front === 'term' ? 'def' : 'term';
     const lang = side => (side === 'term' ? set.termLang : set.defLang);
-    ctx.main.innerHTML = `
-      <a class="linkBtn" href="#/set/${esc(id)}">← ${esc(set.title)}</a>
+    ctx.main.innerHTML = `${studyBar(set, id, 'kaarten')}
       <div class="row" style="justify-content:space-between">
         <div class="counter" aria-live="polite">${pos + 1} / ${deck.length}</div>
         <div class="row" style="gap:4px">
@@ -31,6 +30,7 @@ export async function render(ctx, { id }) {
           ${Object.keys(progress.hard).length ? `<button type="button" class="btn btn--small ${onlyHard ? '' : 'btn--ghost'}" id="onlyHard">★ Alleen lastige</button>` : ''}
         </div>
       </div>
+      <div class="bar bar--thin" aria-hidden="true"><span style="width:${(pos / deck.length) * 100}%"></span></div>
       <div class="flash">
         <button type="button" class="flash__card ${flipped ? 'flipped' : ''}" id="card" aria-label="Kaart omdraaien">
           <div class="flash__face"><span class="flash__hint">${esc(langLabel(lang(front)))}</span>${esc(c[front])}</div>
@@ -90,8 +90,7 @@ export async function render(ctx, { id }) {
 
   const drawDone = () => {
     const hardCards = deck.filter(c => progress.hard[c.id]);
-    ctx.main.innerHTML = `
-      <a class="linkBtn" href="#/set/${esc(id)}">← ${esc(set.title)}</a>
+    ctx.main.innerHTML = `${studyBar(set, id, 'kaarten')}
       <div class="panel result">
         <p class="bigIcon">${icon('check', 48)}</p>
         <h1>Alle kaarten gehad!</h1>
