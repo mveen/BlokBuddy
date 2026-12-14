@@ -317,7 +317,7 @@ async function run(browserType, name, viewport, opts = {}) {
     const pic = await context.newPage();
     await pic.setViewportSize({ width: 900, height: 420 });
     await pic.setContent(`<html><body style="margin:40px;font:28px Georgia,serif;background:#fff;color:#111">
-      <table style="border-collapse:collapse">${WORDS.map(([t, d]) => `<tr><td style="padding:8px 120px 8px 0">${t}</td><td>${d}</td></tr>`).join('')}</table></body></html>`);
+      <table style="border-collapse:collapse">${WORDS.map(([t, d]) => `<tr><td style="padding:8px 0;text-align:right">${t}</td><td style="padding:8px 70px">=</td><td>${d}</td></tr>`).join('')}</table></body></html>`);
     const png = await pic.screenshot({ type: 'png' });
     await pic.close();
     await page.goto(BASE + '#/nieuw/foto');
@@ -335,6 +335,8 @@ async function run(browserType, name, viewport, opts = {}) {
     if (await page.locator('#ocrStatus .error').count()) throw new Error('OCR: ' + await page.locator('#ocrStatus').innerText() + ' ' + errors.join(' / '));
     const found = await page.locator('#reviewRows .editRow').evaluateAll(rs => rs.map(r => [r.querySelector('[data-rf="term"]').value, r.querySelector('[data-rf="def"]').value]));
     step('found ' + JSON.stringify(found));
+    // The "=" between word and translation must not end up in a cell.
+    assert.ok(found.every(([t, d]) => !/^[=:]|[=:]$/.test(t.trim()) && !/^[=:]/.test(d.trim())), 'no "=" left in the cells');
     const exact = found.filter(([t, d]) => byTerm[t] === d).length;
     assert.ok(exact >= 4, `at least 4 of 5 pairs read exactly, got ${exact}`);
   }

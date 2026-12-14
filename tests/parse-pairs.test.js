@@ -99,3 +99,25 @@ test('noise', () => {
   assert.equal(looksLikeNoise({ term: 'a', def: '' }), true);
   assert.equal(looksLikeNoise({ term: 'oui', def: 'ja' }), false);
 });
+
+test('a separator at the start or end of a cell is removed', () => {
+  assert.equal(cleanCell('= bladeren'), 'bladeren');
+  assert.equal(cleanCell(': aanvang / begin'), 'aanvang / begin');
+  assert.equal(cleanCell('browse ='), 'browse');
+  assert.equal(cleanCell('deep-fry'), 'deep-fry');
+  assert.equal(cleanCell('aanvang / begin'), 'aanvang / begin');
+});
+
+test('OCR lines: "=" in its own column between word and translation', () => {
+  const rows = [['browse', 'bladeren'], ['certify', 'officieel verklaren'], ['commencement', 'aanvang / begin'], ['deep-fry', 'frituren']];
+  for (const sep of ['=', ':', '-']) {
+    const lines = rows.map(([t, d], i) => {
+      const y = i * 50, tw = t.length * 12;
+      const dWords = d.split(' ');
+      let x = 435;
+      const defWords = dWords.map(w => { const wd = word(w, x, x + w.length * 12, y); x += w.length * 12 + 8; return wd; });
+      return { words: [word(t, 268 - tw, 268, y), word(sep, 345, 357, y), ...defWords] };
+    });
+    assert.deepEqual(pairsFromOcrLines(lines).filter(p => p.ok).map(p => [p.term, p.def]), rows, `separator ${sep}`);
+  }
+});
