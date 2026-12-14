@@ -46,6 +46,17 @@ test('Firefox on a Mac: a French word gets a French voice, not the Dutch default
   assert.equal(pickVoice('nl-NL', MAC_FIREFOX).name, 'Xander');
   assert.equal(pickVoice('en-GB', MAC_FIREFOX), null, 'only Albert speaks English here: rather no choice than a novelty voice');
 });
+test('Firefox on a Mac: Amélie and Samantha instead of Thomas and Daniel (they sound Dutch there)', () => {
+  const list = [...MAC_FIREFOX,
+    v('Amélie', 'fr-CA', true, 'urn:moz-tts:osx:com.apple.voice.compact.fr-CA.Amelie'),
+    v('Daniel', 'en-GB', true, 'urn:moz-tts:osx:com.apple.voice.compact.en-GB.Daniel'),
+    v('Samantha', 'en-US', true, 'urn:moz-tts:osx:com.apple.voice.compact.en-US.Samantha')];
+  assert.equal(pickVoice('fr-FR', list, true).name, 'Amélie');
+  assert.equal(pickVoice('en-GB', list, true).name, 'Samantha');
+  assert.equal(pickVoice('fr-FR', list, false).name, 'Thomas', 'other browsers keep Thomas');
+  assert.equal(pickVoice('en-GB', list, false).name, 'Daniel');
+  assert.equal(pickVoice('fr-FR', MAC_FIREFOX, true).name, 'Jacques', 'robotic but French beats a Dutch accent');
+});
 test('a robotic Eloquence voice only when there is nothing better', () => {
   assert.equal(pickVoice('fr-FR', MAC_FIREFOX.filter(x => x.name !== 'Thomas')).name, 'Jacques');
 });

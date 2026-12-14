@@ -71,7 +71,11 @@ export function preferredVoiceURI(langTag) { try { return localStorage.getItem(P
 export function setPreferredVoice(langTag, voiceURI) {
   try { if (voiceURI) localStorage.setItem(PREF + langTag.slice(0, 2).toLowerCase(), voiceURI); else localStorage.removeItem(PREF + langTag.slice(0, 2).toLowerCase()); } catch { /* private mode */ }
 }
-export function pickVoice(langTag, list = voices) {
+// Firefox on a Mac: these voices speak with the Dutch default voice instead
+// (seen by the owner, 2026-12-14). Only used when there is nothing else.
+const FIREFOX_MAC_SILENT = new Set(['thomas', 'daniel']);
+const isFirefoxMac = () => /firefox/i.test(globalThis.navigator?.userAgent || '') && /mac/i.test(globalThis.navigator?.userAgent || '');
+export function pickVoice(langTag, list = voices, firefoxMac = isFirefoxMac()) {
   const wanted = preferredVoiceURI(langTag);
   const own = wanted && list.find(v => v.voiceURI === wanted);
   if (own) return own;
@@ -80,7 +84,8 @@ export function pickVoice(langTag, list = voices) {
   const usable = list.filter(v => langOf(v).startsWith(base) && !NOVELTY.has(baseName(v)));
   if (!usable.length) return null;
   const score = v => (v.localService ? 16 : 0) + (ODD.has(baseName(v)) ? 0 : 8) + (langOf(v) === tag ? 4 : 0)
-    + (/premium|enhanced|verbeterd|erweitert|améliorée/i.test(`${v.voiceURI} ${v.name}`) ? 2 : 0) + (v.default ? 1 : 0);
+    + (/premium|enhanced|verbeterd|erweitert|améliorée/i.test(`${v.voiceURI} ${v.name}`) ? 2 : 0) + (v.default ? 1 : 0)
+    - (firefoxMac && FIREFOX_MAC_SILENT.has(baseName(v)) ? 20 : 0);
   return usable.slice().sort((a, b) => score(b) - score(a))[0];
 }
 // Chrome stops speaking after the page has been quiet for a while, or when an
