@@ -76,25 +76,37 @@ export function checkAnswer(typed, expected, { caseSensitive = false } = {}) {
     if (caseSensitive && normalizeAnswer(opt) === normalizeAnswer(typed)) return { ...result, caseOnly: true, closest: opt };
     if (stripAccents(o) === stripAccents(t)) return { ...result, accentOnly: true, closest: opt };
   }
-  let best = options[0] ?? '', bestScore = -1;
+  // The fewest letters to change: "trilling" is closest to "triling" in "triling / schok",
+  // not to the whole text (owner, 2026-12-15: only the part you meant is marked).
+  let best = options[0] ?? '', bestScore = Infinity;
   for (const opt of options) {
-    const score = lcsLength(normalizeAnswer(opt, { caseSensitive }), t);
-    if (score > bestScore) { best = opt; bestScore = score; }
+    const score = editDistance(normalizeAnswer(opt, { caseSensitive }), t);
+    if (score < bestScore) { best = opt; bestScore = score; }
   }
   return { ...result, closest: best };
 }
 
-function lcsLength(a, b) {
+function editDistance(a, b) {
   const A = [...a], B = [...b];
-  let prev = new Array(B.length + 1).fill(0);
+  let prev = Array.from({ length: B.length + 1 }, (_, j) => j);
   for (let i = 1; i <= A.length; i++) {
-    const cur = [0];
+    const cur = [i];
     for (let j = 1; j <= B.length; j++) {
-      cur[j] = A[i - 1] === B[j - 1] ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]);
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (A[i - 1] === B[j - 1] ? 0 : 1));
     }
     prev = cur;
   }
   return prev[B.length];
+}
+
+// Where one alternative stands in the whole card text, as a separate part (not inside
+// another word): "sa" in "son / sa" is at 6. -1 when it is not there as such.
+export function partIndex(whole, part) {
+  const sep = ch => ch === undefined || /[\s;,/()]/.test(ch);
+  for (let i = whole.indexOf(part); i >= 0; i = whole.indexOf(part, i + 1)) {
+    if (sep(whole[i - 1]) && sep(whole[i + part.length])) return i;
+  }
+  return -1;
 }
 
 // Marks the letters of `expected` that the pupil got wrong or left out, so the
