@@ -13,10 +13,10 @@ import {
   createLearnSession, startRound, nextQuestion, answerCurrent, isFinished, roundSummary, masteredCount, familiarCount, hintText,
 } from './learn-engine.js';
 import { checkAnswer, diffExpected } from './answer.js';
-import { memoGivesAway, usableMemo, MEMO_TOO_CLOSE } from './memo.js';
 import { loadSet } from './ui-set.js';
 import { langLabel, cardsForMode, cleanSet, normalizeProgress } from './sets.js';
 import { planLearned, dueCards, applyReview, nextDueDay, testStatus, daysText, formatDay } from './review.js';
+import { memoGivesAway, usableMemo, MEMO_TOO_CLOSE } from './memo.js';
 
 export { formatDay };
 
