@@ -21,7 +21,9 @@ export async function render(ctx, { id }) {
   let onlyCards = null; // after a test: practise only the wrong ones
   let startedAt = 0;
 
-  const drawSetup = () => {
+  // auto: start right away with the saved settings when a test was made on this set before.
+  const drawSetup = opts => {
+    const auto = opts?.auto === true && localStorage.getItem(prefKey) !== null;
     const pool = onlyCards ?? set.cards;
     const hardCount = Object.keys(progress.hard).length;
     ctx.main.innerHTML = `${studyBar(set, id, 'toets')}
@@ -58,6 +60,7 @@ export async function render(ctx, { id }) {
       if (!questions.length) { toast('Deze set heeft nog geen kaarten.', { bad: true }); return; }
       drawTest();
     });
+    if (auto) ctx.main.querySelector('#setup').requestSubmit();
   };
 
   const langOf = side => (side === 'term' ? set.termLang : set.defLang);
@@ -253,6 +256,6 @@ export async function render(ctx, { id }) {
     return `<li class="${correct ? 'isRight' : 'isWrong'}"><div class="question"><div class="question__label"><span class="qCount">${esc(numLabel(q))}</span></div><div class="question__prompt"><span>${esc(prompt)}</span></div>${detail}</div></li>`;
   };
 
-  drawSetup();
+  drawSetup({ auto: true });
 }
 

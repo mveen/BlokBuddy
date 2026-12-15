@@ -46,6 +46,19 @@ async function run(browserType, name, viewport, opts = {}) {
   await page.click('#loginBtn');
   await page.waitForSelector('text=Hoi Anna');
 
+  step('light/dark button in the top bar, kept after a reload');
+  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const lightBg = await bg();
+  await page.click('#themeBtn');
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+  assert.notEqual(await bg(), lightBg, 'background turned dark');
+  await page.reload();
+  await page.waitForSelector('text=Hoi Anna');
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+  assert.equal(await page.getAttribute('#themeBtn', 'aria-label'), 'Licht maken');
+  await page.click('#themeBtn');
+  assert.equal(await bg(), lightBg, 'back to light');
+
   step('new set');
   await page.click('a[href="#/nieuw"]');
   await page.waitForSelector('#editForm');
@@ -58,6 +71,8 @@ async function run(browserType, name, viewport, opts = {}) {
   await page.click('.accentBar [data-ch="é"]');
   assert.equal(await rows.nth(0).locator('[data-field="term"]').inputValue(), 'le thé');
   await rows.nth(0).locator('[data-field="def"]').fill('de thee');
+  assert.equal(await rows.count(), 1, 'a new set starts with one empty card');
+  await page.click('#addRow');
   await rows.nth(1).locator('[data-field="term"]').fill('le gar');
   await rows.nth(1).locator('[data-field="term"]').focus();
   await page.click('.accentBar [data-ch="ç"]');
@@ -107,7 +122,7 @@ async function run(browserType, name, viewport, opts = {}) {
   await page.waitForSelector('.termList:not(.termList--hidden)');
 
   step('learn');
-  await page.click('a.mode[href$="/leren"]');
+  await page.click('#goOn');
   await page.waitForSelector('.studyBar');
   assert.equal(await page.locator('header.top').isVisible(), false, 'focus mode hides the site header');
   await page.click('#start');
@@ -155,7 +170,8 @@ async function run(browserType, name, viewport, opts = {}) {
 
   step('typen: Frans -> Nederlands, no multiple choice');
   await page.goto(setUrl + '/typen');
-  await page.waitForSelector('#typeOnly:checked', { state: 'attached' });
+  await page.waitForSelector('#start');
+  assert.equal(await page.locator('#typeOnly').count(), 0, 'Typen has no multiple-choice switch');
   await page.click('.dirPick__opt:has(input[value="def"])');
   await page.click('#start');
   let typed = 0, usedHint = false;
@@ -182,6 +198,16 @@ async function run(browserType, name, viewport, opts = {}) {
   }
   assert.equal(typed, WORDS.length + 1, 'the card with a hint came back');
   await page.waitForSelector('.result');
+
+  step('typen again: starts right away, the gear brings the settings back');
+  await page.goto(setUrl);
+  await page.waitForSelector('.modes');
+  await page.goto(setUrl + '/typen');
+  await page.waitForSelector('#answer');
+  assert.equal(await page.locator('#start').count(), 0);
+  await page.click('#settingsBtn');
+  await page.waitForSelector('#start');
+  assert.equal(await page.locator('input[name="dir"][value="def"]').isChecked(), true, 'saved direction kept');
 
   step('luisteren: the voice says the word, you type it');
   await page.goto(setUrl + '/luisteren');
@@ -297,6 +323,14 @@ async function run(browserType, name, viewport, opts = {}) {
   await page.click('#testForm button[type="submit"]');
   await page.waitForSelector('.big');
   assert.equal(await page.locator('.big').innerText(), '10,0');
+
+  step('toets again: starts right away with the saved settings');
+  await page.goto(setUrl);
+  await page.waitForSelector('.modes');
+  await page.goto(setUrl + '/toets');
+  await page.waitForSelector('#testForm');
+  await page.click('#settingsBtn');
+  await page.waitForSelector('#setup');
 
   step('header: name and log out (laptop) or a round menu button (phone)');
   await page.click('#closeStudy');

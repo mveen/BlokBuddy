@@ -10,7 +10,7 @@ export async function render(ctx, { id, isNew, openImport }) {
   let set;
   if (isNew) {
     set = newSet(sessionStorage.getItem('lastSubject') || 'Frans');
-    set.cards = [newCard(), newCard(), newCard()];
+    set.cards = [newCard()];
   } else {
     set = await ctx.store.getSet(ctx.user.uid, id);
     if (!set) throw new Error('Deze set bestaat niet (meer).');
@@ -43,7 +43,7 @@ export async function render(ctx, { id, isNew, openImport }) {
           <div class="field">
             <label for="caseSensitive">Hoofdletters</label>
             <select class="input" id="caseSensitive">
-              <option value="0" ${set.caseSensitive ? '' : 'selected'}>Tellen niet mee</option>
+              <option value="0" ${set.caseSensitive ? '' : 'selected'}>Maakt niet uit</option>
               <option value="1" ${set.caseSensitive ? 'selected' : ''}>Moeten kloppen</option>
             </select>
           </div>
@@ -264,11 +264,10 @@ export async function render(ctx, { id, isNew, openImport }) {
         <button type="button" class="btn btn--ghost btn--small" id="swapAll">⇄ Woord en vertaling wisselen</button>
       </div>
       <div class="editRows" id="reviewRows">${review.map((r, i) => `
-        <div class="editRow ${r.ok ? '' : 'unchecked'}" data-i="${i}">
+        <div class="editRow editRow--review ${r.ok ? '' : 'unchecked'}" data-i="${i}">
           <input type="checkbox" data-check ${r.ok ? 'checked' : ''} aria-label="Regel ${i + 1} toevoegen" style="width:22px;height:22px">
           <input class="input" data-rf="term" data-lang="${esc(set.termLang)}" value="${esc(r.term)}" aria-label="Woord" autocapitalize="none" spellcheck="false">
           <input class="input" data-rf="def" data-lang="${esc(set.defLang)}" value="${esc(r.def)}" aria-label="Vertaling" autocapitalize="none" spellcheck="false">
-          <span></span>
         </div>`).join('')}
       </div>
       <div class="row row--end" style="margin-top:10px">
