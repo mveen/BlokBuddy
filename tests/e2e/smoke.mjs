@@ -315,6 +315,12 @@ async function run(browserType, name, viewport, opts = {}) {
   await page.waitForSelector('#addMemo');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'retype', 'clicking the retype field works');
   await page.click('#addMemo');
+  // The answer itself (or 1-2 letters off) is refused: it would give the answer away.
+  await page.fill('#memoInput', rAnswer);
+  await page.press('#memoInput', 'Enter');
+  await page.waitForSelector('#memoMsg:not([hidden])');
+  assert.match(await page.innerText('#memoMsg'), /te veel op het antwoord/);
+  assert.equal(await page.locator('#memoForm').count(), 1, 'form stays open after a refused memo');
   await page.fill('#memoInput', 'denk aan een ezel');
   await page.press('#memoInput', 'Enter');
   await page.waitForSelector('.memo:has-text("denk aan een ezel")');

@@ -5,6 +5,7 @@ import { icon } from './icons.js';
 import { esc, toast, saveSoon } from './ui-common.js';
 import { SUBJECTS, LANGUAGES, SUBJECT_LANG, newSet, newCard, cleanSet, langLabel, normalizeProgress } from './sets.js';
 import { parseText, looksLikeNoise } from './parse-pairs.js';
+import { memoGivesAway, MEMO_TOO_CLOSE } from './memo.js';
 
 export async function render(ctx, { id, isNew, openImport }) {
   let set;
@@ -351,6 +352,14 @@ export async function render(ctx, { id, isNew, openImport }) {
     if (!set.title.trim()) { toast('Geef de set eerst een titel.', { bad: true }); form.title.focus(); return; }
     const { set: clean, dropped } = cleanSet(set);
     if (!clean.cards.length) { toast('Vul minstens één kaart in, met woord én vertaling.', { bad: true }); return; }
+    // An ezelsbruggetje may not give the answer away (owner, 2026-12-15).
+    const badMemo = set.cards.findIndex(c => c.memo?.trim() && c.term.trim() && c.def.trim() && memoGivesAway(c.memo, c));
+    if (badMemo >= 0) {
+      toast(`Ezelsbruggetje bij kaart ${badMemo + 1}: ${MEMO_TOO_CLOSE}`, { bad: true, ms: 7000 });
+      const memoInput = rowsEl.children[badMemo]?.querySelector('[data-field="memo"]');
+      if (memoInput) { memoInput.hidden = false; memoInput.focus(); }
+      return;
+    }
     const btn = ctx.main.querySelector('#saveBtn');
     btn.disabled = true;
     try {

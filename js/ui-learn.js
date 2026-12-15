@@ -13,6 +13,7 @@ import {
   createLearnSession, startRound, nextQuestion, answerCurrent, isFinished, roundSummary, masteredCount, familiarCount, hintText,
 } from './learn-engine.js';
 import { checkAnswer, diffExpected } from './answer.js';
+import { memoGivesAway, usableMemo, MEMO_TOO_CLOSE } from './memo.js';
 import { loadSet } from './ui-set.js';
 import { langLabel, cardsForMode, cleanSet, normalizeProgress } from './sets.js';
 import { planLearned, dueCards, applyReview, nextDueDay, testStatus, daysText, formatDay } from './review.js';
@@ -44,9 +45,11 @@ export function feedbackHtml(typed, expected, check, { title } = {}) {
 const TITLES = { leren: 'Leren', typen: 'Typen', luisteren: 'Luisteren', herhalen: 'Herhalen' };
 
 // An own ezelsbruggetje (card.memo) after a mistake, or a button to think of one.
+// A memo that gives the answer away is not shown (owner, 2026-12-15).
 export function memoHtml(card) {
-  return card.memo
-    ? `<div class="memo" id="memo">${icon('bulb', 16)} <span><span class="small muted">Jouw ezelsbruggetje:</span> ${esc(card.memo)}</span></div>`
+  const memo = usableMemo(card);
+  return memo
+    ? `<div class="memo" id="memo">${icon('bulb', 16)} <span><span class="small muted">Jouw ezelsbruggetje:</span> ${esc(memo)}</span></div>`
     : `<div class="memo memo--add" id="memo"><button type="button" class="linkBtn" id="addMemo">${icon('bulb', 16)} Bedenk een ezelsbruggetje</button></div>`;
 }
 
@@ -275,7 +278,8 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
           <input class="input" id="memoInput" maxlength="200" placeholder="Bijv. le chou: 'sjoe', een kool die niest">
           <button type="submit" class="btn btn--soft btn--small">Bewaar</button>
           <button type="button" class="linkBtn" id="memoCancel">Laat maar</button>
-        </div></form>`;
+        </div>
+        <div class="error small" id="memoMsg" role="alert" hidden></div></form>`;
       const form = box.querySelector('#memoForm');
       const input = form.querySelector('#memoInput');
       let closed = false;
@@ -298,6 +302,13 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
         e.preventDefault();
         const text = input.value.trim();
         if (!text) { close(); backToPractice(); return; }
+        if (memoGivesAway(text, card)) {
+          const msg = form.querySelector('#memoMsg');
+          msg.textContent = MEMO_TOO_CLOSE;
+          msg.hidden = false;
+          input.focus();
+          return;
+        }
         closed = true;
         const target = set.cards.find(c => c.id === card.id);
         if (target) target.memo = text;
@@ -383,7 +394,7 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
       hintLevel++;
       const h = area.querySelector('#hint');
       h.hidden = false;
-      h.innerHTML = `<span class="small muted">Hint:</span> <span class="hint__text" lang="${esc(answerLang)}">${esc(hintText(q.answer, hintLevel))}</span>${q.card.memo ? `<div class="small">${icon('bulb', 14)} ${esc(q.card.memo)}</div>` : ''}`;
+      h.innerHTML = `<span class="small muted">Hint:</span> <span class="hint__text" lang="${esc(answerLang)}">${esc(hintText(q.answer, hintLevel))}</span>${usableMemo(q.card) ? `<div class="small">${icon('bulb', 14)} ${esc(usableMemo(q.card))}</div>` : ''}`;
       if (hintLevel >= answerLetters - 1) area.querySelector('#hintBtn').disabled = true;
       input.focus();
     });
