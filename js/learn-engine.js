@@ -45,11 +45,14 @@ export function choicesFor(card, answerSide, cards, rnd = Math.random, count = 4
 }
 
 // typeOnly: no multiple choice, every question is typed ("Typen" on the set page).
-export function createLearnSession(cards, { direction = 'term', stages = {}, typeOnly = false, rnd = Math.random } = {}) {
+// warmup: the multiple choice questions go the other way round (recognise the French
+//   word first, then write it yourself). Not with direction 'mixed'.
+export function createLearnSession(cards, { direction = 'term', stages = {}, typeOnly = false, warmup = false, rnd = Math.random } = {}) {
   const usable = cards.filter(c => c.term && c.def);
   const state = {
     direction,
     typeOnly,
+    warmup: warmup && direction !== 'mixed',
     cards: usable,
     stage: Object.fromEntries(usable.map(c => [c.id, Math.min(2, stages[c.id] ?? 0)])),
     queue: [],
@@ -93,8 +96,9 @@ export function questionType(s, card, answer) {
 export function nextQuestion(s) {
   if (!s.queue.length) { s.current = null; return null; }
   const card = s.queue[0];
-  const { prompt, answer, answerSide } = promptAndAnswer(card, s.direction, s.rnd);
+  let { prompt, answer, answerSide } = promptAndAnswer(card, s.direction, s.rnd);
   const type = questionType(s, card, answer);
+  if (type === 'choice' && s.warmup) ({ prompt, answer, answerSide } = promptAndAnswer(card, s.direction === 'term' ? 'def' : 'term', s.rnd));
   const q = { card, prompt, answer, answerSide, type };
   if (type === 'choice') q.choices = choicesFor(card, answerSide, s.cards, s.rnd);
   s.current = q;

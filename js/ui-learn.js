@@ -14,8 +14,10 @@ import {
 } from './learn-engine.js';
 import { checkAnswer, diffExpected } from './answer.js';
 import { loadSet } from './ui-set.js';
-import { langLabel, cardsForMode } from './sets.js';
-import { planLearned, dueCards, applyReview, dayOf } from './review.js';
+import { langLabel, cardsForMode, cleanSet, normalizeProgress } from './sets.js';
+import { planLearned, dueCards, applyReview, nextDueDay, testStatus, daysText, formatDay } from './review.js';
+
+export { formatDay };
 
 // What went wrong in a typed answer. Only the letters that differ are marked; when
 // nothing was typed, or nothing matches at all, the right answer is shown plainly
@@ -41,7 +43,15 @@ export function feedbackHtml(typed, expected, check, { title } = {}) {
 
 const TITLES = { leren: 'Leren', typen: 'Typen', luisteren: 'Luisteren', herhalen: 'Herhalen' };
 
-export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen = false, review = false }) {
+// An own ezelsbruggetje (card.memo) after a mistake, or a button to think of one.
+export function memoHtml(card) {
+  return card.memo
+    ? `<div class="memo" id="memo">${icon('bulb', 16)} <span><span class="small muted">Jouw ezelsbruggetje:</span> ${esc(card.memo)}</span></div>`
+    : `<div class="memo memo--add" id="memo"><button type="button" class="linkBtn" id="addMemo">${icon('bulb', 16)} Bedenk een ezelsbruggetje</button></div>`;
+}
+
+// all: "Alles herhalen" – after this set the next set with words to repeat follows.
+export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen = false, review = false, all = false }) {
   const { set, progress } = await loadSet(ctx, id);
   const mode = review ? 'herhalen' : listen ? 'luisteren' : typeOnlyRoute ? 'typen' : 'leren';
   const prefKey = `learnPrefs:${id}`;
@@ -103,7 +113,7 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
   // auto: start right away with the saved settings when this way of practising was
   // used before on this set (the gear brings the settings back).
   const drawSetup = opts => {
-    const auto = opts?.auto === true && (prefs.started ?? []).includes(mode);
+    const auto = opts?.auto === true && ((prefs.started ?? []).includes(mode) || (all && review));
     setKeyHandler(null);
     flush();
     session = null;
@@ -114,22 +124,25 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
       leren: 'Eerst kies je uit vier antwoorden, daarna typ je het zelf. Wat fout gaat, komt terug.',
       typen: 'Je typt elk antwoord zelf. Het is alleen goed als het precies klopt, met accenten.',
       luisteren: 'Je hoort het woord en typt wat je hoort. Zet het geluid aan.',
-      herhalen: 'Woorden die je al kende komen na een paar dagen terug, zodat je ze blijft kennen.',
+      herhalen: 'Woorden die je al kende komen terug net voordat je ze zou vergeten. Zo blijven ze zitten.',
     }[mode];
+    const test = review ? testStatus(set, progress) : null;
     let body;
     if (listen && !canSpeak()) {
       body = '<p>Deze browser kan niet voorlezen. Probeer Typen.</p>';
     } else if (review && !due.length) {
-      const planned = Object.values(progress.review ?? {}).map(r => r.due).sort();
+      const next = nextDueDay(set, progress);
       body = `<p><b>Niets te herhalen vandaag.</b></p>
-        <p class="muted small">${planned.length ? `De volgende woorden komen terug op ${esc(formatDay(planned[0]))}.` : 'Woorden die je in Leren of Typen goed typt, komen na een dag terug.'}</p>
+        <p class="muted small">${next ? `De volgende woorden komen terug op ${esc(formatDay(next))}.` : 'Woorden die je in Leren of Typen goed typt, komen na een dag terug.'}</p>
         <a class="btn" href="#/set/${esc(id)}/leren">Naar Leren</a>`;
     } else {
       body = `
         ${review ? `<p><b>${due.length} ${due.length === 1 ? 'woord' : 'woorden'} om te herhalen vandaag.</b></p>` : ''}
+        ${test ? `<p class="muted small">De toets is ${esc(daysText(test.daysLeft))}. Tot dan komen de woorden vaker terug.</p>` : ''}
         ${listen ? '' : directionFieldset(set, dir)}
         <div class="switches">
           ${review || listen || typeOnlyRoute ? '' : switchHtml('typeOnly', 'Meteen zelf typen (geen meerkeuze)', prefs.typeOnly)}
+          ${mode === 'leren' ? switchHtml('warmup', 'Meerkeuze andersom: eerst herkennen, daarna zelf schrijven', prefs.warmup !== false) : ''}
           ${hardCount && !review ? switchHtml('onlyHard', `Alleen de ${hardCount} lastige kaarten`, false) : ''}
           ${switchHtml('retype', 'Na een fout het goede antwoord overtypen', retypeOn())}
           ${switchHtml('sounds', 'Geluidjes bij goed en fout', soundsOn())}
@@ -148,14 +161,15 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
       const onlyHard = ctx.main.querySelector('#onlyHard')?.checked ?? false;
       const typeOnly = typeOnlyRoute || (ctx.main.querySelector('#typeOnly')?.checked ?? false);
       if (!listen) prefs.direction = direction;
-      if (mode === 'leren') prefs.typeOnly = typeOnly;
+      const warmup = mode === 'leren' && (ctx.main.querySelector('#warmup')?.checked ?? true);
+      if (mode === 'leren') { prefs.typeOnly = typeOnly; prefs.warmup = warmup; }
       if (!(prefs.started ?? []).includes(mode)) prefs.started = [...(prefs.started ?? []), mode];
       prefs.retype = ctx.main.querySelector('#retype').checked;
       setSounds(ctx.main.querySelector('#sounds').checked);
       localStorage.setItem(prefKey, JSON.stringify(prefs));
       if (fresh) { for (const c of set.cards) delete progress.stages[c.id]; }
       const cards = review ? dueCards(set, progress) : cardsForMode(set, progress, onlyHard);
-      session = createLearnSession(cards, { direction, typeOnly, stages: fresh || typeOnlyRoute ? {} : progress.stages });
+      session = createLearnSession(cards, { direction, typeOnly, warmup, stages: fresh || typeOnlyRoute ? {} : progress.stages });
       hintedIds = new Set();
       if (!session.cards.length) { ctx.main.querySelector('#start').insertAdjacentHTML('afterend', '<p class="error">Deze set heeft nog geen kaarten.</p>'); return; }
       if (isFinished(session)) return drawFinished();
@@ -232,12 +246,45 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
       setKeyHandler(e => { if (e.key === 'Enter') { clearTimeout(t); e.preventDefault(); drawQuestion(); } });
       return;
     }
-    fb.innerHTML = feedbackHtmlStr ?? '';
+    fb.innerHTML = (feedbackHtmlStr ?? '') + memoHtml(q.card);
+    wireMemo(q.card);
     // Typed wrong: first type the right answer over (when switched on).
     if (q.type === 'written' && retypeOn()) return askRetype(q);
     const cont = showNext({ text: q.type === 'choice' ? comfort() : 'Deze komt straks terug.' });
-    setKeyHandler(e => { if (e.key === 'Enter' || (q.type === 'choice' && /^[1-9]$/.test(e.key))) { e.preventDefault(); drawQuestion(); } });
+    setKeyHandler(e => {
+      if (e.target.closest?.('#memoForm')) return;
+      if (e.key === 'Enter' || (q.type === 'choice' && /^[1-9]$/.test(e.key))) { e.preventDefault(); drawQuestion(); }
+    });
     cont.focus({ preventScroll: true });
+  };
+
+  // Think of an own ezelsbruggetje: saved with the card in the set.
+  const wireMemo = card => {
+    const btn = ctx.main.querySelector('#addMemo');
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      const box = ctx.main.querySelector('#memo');
+      box.innerHTML = `<form id="memoForm" class="memoForm" autocomplete="off">
+        <label for="memoInput" class="small">Jouw ezelsbruggetje, of het antwoord in je eigen woorden</label>
+        <div class="row" style="flex-wrap:nowrap">
+          <input class="input" id="memoInput" maxlength="200" placeholder="Bijv. le chou: 'sjoe', een kool die niest">
+          <button type="submit" class="btn btn--soft btn--small">Bewaar</button>
+        </div></form>`;
+      const form = box.querySelector('#memoForm');
+      const input = form.querySelector('#memoInput');
+      input.focus();
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        const text = input.value.trim();
+        if (!text) { input.focus(); return; }
+        const target = set.cards.find(c => c.id === card.id);
+        if (target) target.memo = text;
+        card.memo = text;
+        box.outerHTML = memoHtml(card);
+        try { await saveSoon(ctx.store.saveSet(ctx.user.uid, cleanSet(set).set)); } catch { /* the toast of saveSoon tells */ }
+        ctx.main.querySelector('#retype, #cont')?.focus({ preventScroll: true });
+      });
+    });
   };
 
   const askRetype = q => {
@@ -314,7 +361,7 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
       hintLevel++;
       const h = area.querySelector('#hint');
       h.hidden = false;
-      h.innerHTML = `<span class="small muted">Hint:</span> <span class="hint__text" lang="${esc(answerLang)}">${esc(hintText(q.answer, hintLevel))}</span>`;
+      h.innerHTML = `<span class="small muted">Hint:</span> <span class="hint__text" lang="${esc(answerLang)}">${esc(hintText(q.answer, hintLevel))}</span>${q.card.memo ? `<div class="small">${icon('bulb', 14)} ${esc(q.card.memo)}</div>` : ''}`;
       if (hintLevel >= answerLetters - 1) area.querySelector('#hintBtn').disabled = true;
       input.focus();
     });
@@ -348,8 +395,9 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
     if (!review) return;
     for (const c of session.roundCards) {
       if (session.stage[c.id] < 2) continue; // not done yet: stays due
-      const firstTry = !session.roundWrong.has(c.id) && !hintedIds.has(c.id);
-      progress.review[c.id] = applyReview(progress.review[c.id], firstTry);
+      // Right on the first try = good; right with a hint = hard; wrong first = again.
+      const grade = session.roundWrong.has(c.id) ? 'again' : hintedIds.has(c.id) ? 'hard' : 'good';
+      progress.review[c.id] = applyReview(progress.review[c.id], grade);
     }
     saveSoonish();
   };
@@ -371,6 +419,7 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
           <div class="termRow__t">${session.stage[c.id] >= 2 ? `<span class="okDot" title="Gekend">${icon('check', 18)}</span>` : `<span class="againDot" title="Komt terug">${icon('repeat', 18)}</span>`} ${esc(c.term)}</div>
           <div class="termRow__d">${esc(c.def)}</div>
           <div class="termRow__actions row" style="flex-wrap:nowrap;gap:0">${speakButton(c.term, set.termLang)}${starButton(c.id)}</div></li>`).join('')}</ul>
+        ${s.wrong ? `<p class="effort small">${s.wrong === 1 ? 'Eén woord wist je nog niet' : `${s.wrong} woorden wist je nog niet`}. Geeft niks: juist de woorden waar je moeite voor doet, blijven beter hangen.</p>` : ''}
         <button type="button" class="btn" id="nextRound">Volgende ronde</button>
         <p class="kbdHint">Enter = volgende ronde</p>
       </div>`;
@@ -393,18 +442,31 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
     }));
   };
 
-  const drawFinished = () => {
+  const drawFinished = async () => {
     setKeyHandler(null);
     flush();
     if (review) {
-      const next = Object.values(progress.review).map(r => r.due).filter(d => d > dayOf()).sort()[0];
+      const next = nextDueDay(set, progress);
       ctx.main.innerHTML = `${bar(false)}
         <div class="panel result">
           <p class="bigIcon bigIcon--ok">${icon('calendar', 48)}</p>
           <h1>Klaar met herhalen voor vandaag!</h1>
           <p class="muted">${next ? `De volgende woorden komen terug op ${esc(formatDay(next))}.` : ''}</p>
-          <div class="row" style="justify-content:center;margin-top:16px"><a class="btn" href="#/set/${esc(id)}">Terug naar de set</a></div>
+          <div class="row" style="justify-content:center;margin-top:16px" id="finishedActions"><a class="btn ${all ? 'btn--ghost' : ''}" href="#/set/${esc(id)}">Terug naar de set</a></div>
         </div>`;
+      if (all) {
+        // "Alles herhalen": on to the next set with words for today.
+        const nextSet = await nextSetToReview(ctx, id).catch(() => null);
+        if (!alive) return;
+        const actions = ctx.main.querySelector('#finishedActions');
+        if (nextSet) {
+          actions.insertAdjacentHTML('afterbegin', `<a class="btn" id="nextSet" href="#/set/${esc(nextSet.set.id)}/herhalen/alles">Verder: ${esc(nextSet.set.title)} (${nextSet.due})</a>`);
+          ctx.main.querySelector('#nextSet').focus({ preventScroll: true });
+        } else {
+          ctx.main.querySelector('h1').textContent = 'Alles herhaald voor vandaag!';
+          actions.insertAdjacentHTML('afterbegin', '<a class="btn" href="#/">Naar mijn sets</a>');
+        }
+      }
       return;
     }
     ctx.main.innerHTML = `${bar(false)}
@@ -412,6 +474,7 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
         <p class="bigIcon bigIcon--ok">${icon('trophy', 48)}</p>
         <h1>Je kent ze allemaal!</h1>
         <p class="muted">Alle ${session.cards.length} kaarten heb je goed getypt. Morgen komen ze terug bij Herhalen.</p>
+        <p class="effort small">Even herhalen op een paar verschillende dagen werkt veel beter dan alles in één keer. Dan ken je ze bij de toets nog steeds.</p>
         <div class="row" style="justify-content:center;margin-top:16px">
           <a class="btn" href="#/set/${esc(id)}/toets">Maak de toets</a>
           <button type="button" class="btn btn--ghost" id="again">Nog een keer ${mode === 'leren' ? 'leren' : mode}</button>
@@ -430,8 +493,18 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
   return () => { alive = false; setKeyHandler(null); flush(); };
 }
 
-// '2026-12-16' -> 'woensdag 16 december'
-export function formatDay(day) {
-  const [y, m, d] = day.split('-').map(Number);
-  return new Date(y, m - 1, d, 12).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
+// For "Alles herhalen": the set with words to repeat today that comes first. A set
+// with a test soon goes first; then the set with the most words. except: the set
+// that was just done.
+export async function nextSetToReview(ctx, except = null) {
+  const uid = ctx.user.uid;
+  const sets = (await ctx.store.listSets(uid)).filter(s => s.id !== except);
+  const progress = await Promise.all(sets.map(s => ctx.store.getProgress(uid, s.id).catch(() => null)));
+  const list = sets.map((set, i) => {
+    const p = normalizeProgress(progress[i], set);
+    return { set, due: dueCards(set, p).length, test: testStatus(set, p)?.daysLeft ?? Infinity };
+  }).filter(x => x.due > 0);
+  list.sort((a, b) => a.test - b.test || b.due - a.due);
+  return list[0] ?? null;
 }
+

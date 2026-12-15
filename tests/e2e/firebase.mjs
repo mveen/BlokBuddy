@@ -52,6 +52,10 @@ try {
   await page.selectOption('#subject', 'Engels');
   await page.locator('#rows [data-field="term"]').first().fill('the house');
   await page.locator('#rows [data-field="def"]').first().fill('het huis');
+  // Optional fields (2026-12-15): an own ezelsbruggetje and a test date.
+  await page.locator('#rows [data-memo]').first().click();
+  await page.locator('#rows [data-field="memo"]').first().fill('house = huis, bijna hetzelfde');
+  await page.fill('#testDateEdit', '2099-06-01');
   await page.click('#saveBtn');
   await page.waitForSelector('.modes');
   await page.click('[data-hard]');
@@ -61,6 +65,8 @@ try {
   await page.reload();
   await page.waitForSelector('.termRow');
   assert.equal(await page.locator('[data-hard].on').count(), 1);
+  assert.match(await page.locator('.termRow__memo').innerText(), /bijna hetzelfde/);
+  assert.equal(await page.inputValue('#testDate'), '2099-06-01');
 
   console.log('sara sees nothing of anna');
   await logout();
