@@ -246,10 +246,12 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
       setKeyHandler(e => { if (e.key === 'Enter') { clearTimeout(t); e.preventDefault(); drawQuestion(); } });
       return;
     }
-    fb.innerHTML = (feedbackHtmlStr ?? '') + memoHtml(q.card);
-    wireMemo(q.card);
+    fb.innerHTML = feedbackHtmlStr ?? '';
+    // The ezelsbruggetje comes last: overtypen and Doorgaan always come first.
+    const addMemo = () => { fb.insertAdjacentHTML('beforeend', memoHtml(q.card)); wireMemo(q.card); };
     // Typed wrong: first type the right answer over (when switched on).
-    if (q.type === 'written' && retypeOn()) return askRetype(q);
+    if (q.type === 'written' && retypeOn()) { askRetype(q); addMemo(); return; }
+    addMemo();
     const cont = showNext({ text: q.type === 'choice' ? comfort() : 'Deze komt straks terug.' });
     setKeyHandler(e => {
       if (e.target.closest?.('#memoForm')) return;
@@ -259,30 +261,50 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
   };
 
   // Think of an own ezelsbruggetje: saved with the card in the set.
+  // An ezelsbruggetje is optional: "Laat maar", Escape, an empty Bewaar or clicking
+  // somewhere else with an empty field closes it again.
   const wireMemo = card => {
     const btn = ctx.main.querySelector('#addMemo');
     if (!btn) return;
+    const backToPractice = () => ctx.main.querySelector('#retype:not(.input--ok), #cont:not([disabled])')?.focus({ preventScroll: true });
     btn.addEventListener('click', () => {
       const box = ctx.main.querySelector('#memo');
       box.innerHTML = `<form id="memoForm" class="memoForm" autocomplete="off">
-        <label for="memoInput" class="small">Jouw ezelsbruggetje, of het antwoord in je eigen woorden</label>
+        <label for="memoInput" class="small">Jouw ezelsbruggetje, of het antwoord in je eigen woorden (mag leeg)</label>
         <div class="row" style="flex-wrap:nowrap">
           <input class="input" id="memoInput" maxlength="200" placeholder="Bijv. le chou: 'sjoe', een kool die niest">
           <button type="submit" class="btn btn--soft btn--small">Bewaar</button>
+          <button type="button" class="linkBtn" id="memoCancel">Laat maar</button>
         </div></form>`;
       const form = box.querySelector('#memoForm');
       const input = form.querySelector('#memoInput');
+      let closed = false;
+      const close = () => {
+        if (closed) return;
+        closed = true;
+        const fresh = document.createElement('div');
+        fresh.innerHTML = memoHtml(card);
+        box.replaceWith(fresh.firstElementChild);
+        wireMemo(card);
+      };
       input.focus();
+      input.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); close(); backToPractice(); } });
+      form.querySelector('#memoCancel').addEventListener('click', () => { close(); backToPractice(); });
+      // Clicked somewhere else without typing anything: close quietly.
+      form.addEventListener('focusout', () => setTimeout(() => {
+        if (!closed && !form.contains(document.activeElement) && !input.value.trim()) close();
+      }, 0));
       form.addEventListener('submit', async e => {
         e.preventDefault();
         const text = input.value.trim();
-        if (!text) { input.focus(); return; }
+        if (!text) { close(); backToPractice(); return; }
+        closed = true;
         const target = set.cards.find(c => c.id === card.id);
         if (target) target.memo = text;
         card.memo = text;
         box.outerHTML = memoHtml(card);
+        backToPractice();
         try { await saveSoon(ctx.store.saveSet(ctx.user.uid, cleanSet(set).set)); } catch { /* the toast of saveSoon tells */ }
-        ctx.main.querySelector('#retype, #cont')?.focus({ preventScroll: true });
       });
     });
   };
