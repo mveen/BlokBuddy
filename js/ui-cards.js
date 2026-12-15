@@ -5,6 +5,7 @@ import { esc, speakButton, wireSpeak, saveSoon, studyBar } from './ui-common.js'
 import { shuffle } from './learn-engine.js';
 import { loadSet } from './ui-set.js';
 import { langLabel, cardsForMode } from './sets.js';
+import { usableMemo } from './memo.js';
 
 export async function render(ctx, { id }) {
   const { set, progress } = await loadSet(ctx, id);
@@ -34,7 +35,7 @@ export async function render(ctx, { id }) {
       <div class="flash">
         <button type="button" class="flash__card ${flipped ? 'flipped' : ''}" id="card" aria-label="Kaart omdraaien">
           <div class="flash__face"><span class="flash__hint">${esc(langLabel(lang(front)))}</span>${esc(c[front])}</div>
-          <div class="flash__face flash__face--back"><span class="flash__hint">${esc(langLabel(lang(back)))}</span>${esc(c[back])}${c.memo ? `<span class="flash__memo">${icon('bulb', 16)} ${esc(c.memo)}</span>` : ''}</div>
+          <div class="flash__face flash__face--back"><span class="flash__hint">${esc(langLabel(lang(back)))}</span>${esc(c[back])}${usableMemo(c) ? `<span class="flash__memo">${icon('bulb', 16)} ${esc(usableMemo(c))}</span>` : ''}</div>
         </button>
       </div>
       <div class="flash__nav">
