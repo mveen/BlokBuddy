@@ -100,7 +100,10 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
   const bar = (settings = true) => studyBar(set, id, mode, { settings });
 
   // ---- Setup -------------------------------------------------------------------
-  const drawSetup = () => {
+  // auto: start right away with the saved settings when this way of practising was
+  // used before on this set (the gear brings the settings back).
+  const drawSetup = opts => {
+    const auto = opts?.auto === true && (prefs.started ?? []).includes(mode);
     setKeyHandler(null);
     flush();
     session = null;
@@ -126,7 +129,7 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
         ${review ? `<p><b>${due.length} ${due.length === 1 ? 'woord' : 'woorden'} om te herhalen vandaag.</b></p>` : ''}
         ${listen ? '' : directionFieldset(set, dir)}
         <div class="switches">
-          ${review || listen ? '' : switchHtml('typeOnly', 'Meteen zelf typen (geen meerkeuze)', typeOnlyRoute || prefs.typeOnly, typeOnlyRoute ? 'disabled' : '')}
+          ${review || listen || typeOnlyRoute ? '' : switchHtml('typeOnly', 'Meteen zelf typen (geen meerkeuze)', prefs.typeOnly)}
           ${hardCount && !review ? switchHtml('onlyHard', `Alleen de ${hardCount} lastige kaarten`, false) : ''}
           ${switchHtml('retype', 'Na een fout het goede antwoord overtypen', retypeOn())}
           ${switchHtml('sounds', 'Geluidjes bij goed en fout', soundsOn())}
@@ -146,6 +149,7 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
       const typeOnly = typeOnlyRoute || (ctx.main.querySelector('#typeOnly')?.checked ?? false);
       if (!listen) prefs.direction = direction;
       if (mode === 'leren') prefs.typeOnly = typeOnly;
+      if (!(prefs.started ?? []).includes(mode)) prefs.started = [...(prefs.started ?? []), mode];
       prefs.retype = ctx.main.querySelector('#retype').checked;
       setSounds(ctx.main.querySelector('#sounds').checked);
       localStorage.setItem(prefKey, JSON.stringify(prefs));
@@ -160,6 +164,7 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
     };
     ctx.main.querySelector('#start')?.addEventListener('click', () => begin(false));
     ctx.main.querySelector('#fresh')?.addEventListener('click', () => begin(true));
+    if (auto && ctx.main.querySelector('#start')) begin(false);
   };
 
   // ---- Questions ---------------------------------------------------------------
@@ -421,7 +426,7 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
     });
   };
 
-  drawSetup();
+  drawSetup({ auto: true });
   return () => { alive = false; setKeyHandler(null); flush(); };
 }
 

@@ -12,6 +12,7 @@ import * as learnView from './ui-learn.js';
 import * as testView from './ui-test.js';
 import * as voicesView from './ui-voices.js';
 import { VERSION } from './version.js';
+import { icon } from './icons.js';
 
 export const APP_VERSION = '1.0.0';
 
@@ -90,11 +91,29 @@ function renderHeader(ctx) {
   document.getElementById('demoBar').hidden = ctx.store.mode !== 'demo';
 }
 
+// Sun/moon in the top bar: switch between light and dark. The choice is kept on this
+// device; without a choice the site follows the device setting.
+function installThemeButton() {
+  const btn = document.getElementById('themeBtn');
+  if (!btn) return;
+  btn.innerHTML = icon('sun').replace('class="icon"', 'class="icon icon--sun"') + icon('moon').replace('class="icon"', 'class="icon icon--moon"');
+  const isDark = () => (document.documentElement.dataset.theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+  const label = () => btn.setAttribute('aria-label', isDark() ? 'Licht maken' : 'Donker maken');
+  label();
+  btn.addEventListener('click', () => {
+    const next = isDark() ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('theme', next); } catch {}
+    label();
+  });
+}
+
 export async function start() {
   const main = document.getElementById('main');
   const v = document.getElementById('version');
   if (v) { v.textContent = VERSION; v.title = 'Versie van de site'; }
   installAccentBar();
+  installThemeButton();
   let store;
   try {
     store = await createStore();

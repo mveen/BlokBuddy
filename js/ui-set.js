@@ -20,9 +20,8 @@ export async function render(ctx, { id }) {
   const hideDefs = sessionStorage.getItem('hideDefs') === '1';
   ctx.main.innerHTML = `
     <a class="linkBtn" href="#/">← Mijn sets</a>
-    <span class="tag">${esc(set.subject)}</span>
     <h1>${esc(set.title)}</h1>
-    <p class="muted small">${total} kaarten · ${esc(langLabel(set.termLang))} – ${esc(langLabel(set.defLang))}${last ? ` · laatste toets: ${esc(formatMark(last.mark))}` : ''}</p>
+    <p class="muted small"><span class="tag">${esc(set.subject)}</span> ${total} kaarten · ${esc(langLabel(set.termLang))} – ${esc(langLabel(set.defLang))}${last ? ` · laatste toets: ${esc(formatMark(last.mark))}` : ''}</p>
     ${total ? `<div class="setProgress">
       <div class="row" style="justify-content:space-between"><span class="small"><b>${mastered} van ${total} gekend</b></span><span class="small muted">${total ? Math.round((mastered / total) * 100) : 0}%</span></div>
       <div class="bar bar--big"><span style="width:${total ? (mastered / total) * 100 : 0}%"></span></div>
@@ -33,7 +32,7 @@ export async function render(ctx, { id }) {
     </div>` : ''}
     <nav class="modes" aria-label="Oefenen">
       <a class="mode" href="#/set/${esc(id)}/kaarten"><span class="mode__icon">${icon('cards', 28)}</span>Kaarten</a>
-      <a class="mode" href="#/set/${esc(id)}/leren"><span class="mode__icon">${icon('target', 28)}</span>Leren</a>
+      ${total ? '' : `<a class="mode" href="#/set/${esc(id)}/leren"><span class="mode__icon">${icon('target', 28)}</span>Leren</a>`}
       <a class="mode" href="#/set/${esc(id)}/typen"><span class="mode__icon">${icon('keyboard', 28)}</span>Typen</a>
       ${canSpeak() ? `<a class="mode" href="#/set/${esc(id)}/luisteren"><span class="mode__icon">${icon('ear', 28)}</span>Luisteren</a>` : ''}
       <a class="mode" href="#/set/${esc(id)}/toets"><span class="mode__icon">${icon('test', 28)}</span>Toets</a>

@@ -10,6 +10,7 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="manifest" href="manifest.json">
+  <script>try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}</script>
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -18,6 +19,7 @@
       <a class="top__brand" href="#/"><span class="top__logo" aria-hidden="true">B</span>BlokBuddy</a>
       <span class="top__version" id="version"></span>
       <span class="top__spacer"></span>
+      <button type="button" class="iconBtn themeBtn" id="themeBtn" aria-label="Licht of donker" title="Licht of donker"></button>
       <span id="topUser" class="row"></span>
     </div>
     <div class="demoBar" id="demoBar" hidden>Demo-modus: alles blijft op dit apparaat. Echte accounts komen er zodra Firebase is ingesteld.</div>
