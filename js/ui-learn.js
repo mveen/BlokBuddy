@@ -12,7 +12,7 @@ import {
 import {
   createLearnSession, startRound, nextQuestion, answerCurrent, isFinished, roundSummary, masteredCount, familiarCount, hintText,
 } from './learn-engine.js';
-import { checkAnswer, diffExpected } from './answer.js';
+import { checkAnswer, diffExpected, partIndex } from './answer.js';
 import { loadSet } from './ui-set.js';
 import { langLabel, cardsForMode, cleanSet, normalizeProgress } from './sets.js';
 import { planLearned, dueCards, applyReview, nextDueDay, testStatus, daysText, formatDay } from './review.js';
@@ -30,13 +30,23 @@ export function feedbackHtml(typed, expected, check, { title } = {}) {
   const letters = segs.reduce((a, s) => a + [...s.text.replace(/\s/g, '')].length, 0);
   const okLetters = segs.filter(s => s.ok).reduce((a, s) => a + [...s.text.replace(/\s/g, '')].length, 0);
   const close = letters > 0 && okLetters / letters >= 0.5;
-  const diff = typed.trim() && close
+  const marked = typed.trim() && close;
+  let diff = marked
     ? segs.map(s => (s.ok ? esc(s.text) : `<mark>${esc(s.text)}</mark>`)).join('')
     : esc(target);
+  // Several right answers ("triling / schok"): show them all, but mark only the one
+  // that was meant. The other answers were not wrong (owner, 2026-12-15).
+  const whole = String(expected ?? '');
+  const at = target !== whole ? partIndex(whole, target) : -1;
+  if (at >= 0) diff = esc(whole.slice(0, at)) + diff + esc(whole.slice(at + target.length));
+  // Letters typed too many ("trilling" for "triling") are marked in what you typed.
+  const yours = marked
+    ? diffExpected(target, typed).map(s => (s.ok ? esc(s.text) : `<mark>${esc(s.text)}</mark>`)).join('')
+    : esc(typed);
   const head = check.accentOnly ? 'Bijna! Let op de accenten.' : check.caseOnly ? 'Bijna! Let op de hoofdletters.' : (title ?? 'Niet goed');
   return `<div class="feedback feedback--bad" role="alert">
     <div class="feedback__title">${esc(head)}</div>
-    ${typed.trim() ? `<div class="yourAnswer small">Jij typte: <s>${esc(typed)}</s></div>` : '<div class="small">Je liet het open.</div>'}
+    ${typed.trim() ? `<div class="yourAnswer small">Jij typte: <s>${yours}</s></div>` : '<div class="small">Je liet het open.</div>'}
     <div class="small" style="margin-top:6px">Goed antwoord:</div>
     <div class="diff">${diff}</div>
   </div>`;

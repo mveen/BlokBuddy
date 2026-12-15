@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeAnswer, checkAnswer, acceptedAnswers, diffExpected, stripAccents } from '../js/answer.js';
+import { normalizeAnswer, checkAnswer, acceptedAnswers, diffExpected, stripAccents, partIndex } from '../js/answer.js';
 
 test('exact answer is right', () => {
   assert.equal(checkAnswer('le chien', 'le chien').correct, true);
@@ -121,4 +121,21 @@ test('diffExpected marks a missing letter', () => {
 test('closest alternative is shown', () => {
   assert.equal(checkAnswer('sa ', 'son / sa').correct, true);
   assert.equal(checkAnswer('sá', 'son / sa').closest, 'sa');
+});
+
+test('slash: one of the answers is enough, exact spelling still counts (2026-12-15)', () => {
+  assert.equal(checkAnswer('trilling', 'trilling / schok').correct, true);
+  assert.equal(checkAnswer('schok', 'trilling / schok').correct, true);
+  assert.equal(checkAnswer('trilling', 'triling / schok').correct, false);
+  // The part that was meant is shown, not the whole text.
+  assert.equal(checkAnswer('trilling', 'triling / schok').closest, 'triling');
+  assert.equal(checkAnswer('schokk', 'triling / schok').closest, 'schok');
+  assert.equal(checkAnswer('trilling, schok', 'trilling, schok').correct, true);
+});
+
+test('partIndex finds an alternative as a separate part', () => {
+  assert.equal(partIndex('triling / schok', 'triling'), 0);
+  assert.equal(partIndex('triling / schok', 'schok'), 10);
+  assert.equal(partIndex('ander / an', 'an'), 8);
+  assert.equal(partIndex('ander', 'an'), -1);
 });

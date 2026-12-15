@@ -6,6 +6,10 @@ import { pairsFromOcrLines, looksLikeNoise, looksLikeHeader } from './parse-pair
 
 const BASE = new URL('../vendor/', import.meta.url).href;
 const MAX_SIDE = 2400;
+// A small picture (a screenshot, a cut-out) is made bigger first: Tesseract reads
+// letters best when they are about 30 pixels high, and thin double letters (ll, tt)
+// melt together when they are small.
+const MAX_UP = 3;
 // Below this (Tesseract's own 0-100 score) a photo may be lying on its side.
 const LOW_CONFIDENCE = 65;
 
@@ -30,7 +34,7 @@ export function ocrLanguages(termLang, defLang) {
 // File -> canvas, turned `rotation` degrees (0/90/180/270), at most MAX_SIDE pixels.
 export async function fileToCanvas(file, rotation = 0, stretch = false) {
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => createImageBitmap(file));
-  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(MAX_UP, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   const w = Math.round(bitmap.width * scale), h = Math.round(bitmap.height * scale);
   const turned = rotation % 180 !== 0;
   const canvas = document.createElement('canvas');

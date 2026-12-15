@@ -190,6 +190,7 @@ textarea.input { min-height: 140px; resize: vertical; }
 .diff { font-size: 1.25rem; font-weight: 600; letter-spacing: .02em; }
 .diff mark { background: var(--oops); color: #fff; border-radius: 4px; padding: 0 2px; }
 .yourAnswer s { color: var(--oops); }
+.yourAnswer mark { background: var(--oops); color: #fff; border-radius: 3px; padding: 0 1px; }
 .big { font-size: 3rem; font-weight: 900; line-height: 1; }
 .result { text-align: center; padding: 24px 16px; }
 .qList { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
