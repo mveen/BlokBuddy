@@ -135,8 +135,8 @@ async function run(browserType, name, viewport, opts = {}) {
     await page.waitForSelector('.question, .result');
     if (await page.locator('text=Je kent ze allemaal').count()) break;
     if (await page.locator('#nextRound').count()) {
-      // The round summary explains herkend (multiple choice) and gekend (typed).
-      assert.match(await page.locator('.legend').innerText(), /Herkend.*Gekend/s);
+      // The round summary explains deels (multiple choice) and bekend (typed).
+      assert.match(await page.locator('.legend').innerText(), /Deels.*Bekend/s);
       await page.click('#nextRound');
       continue;
     }
@@ -146,8 +146,8 @@ async function run(browserType, name, viewport, opts = {}) {
       assert.ok(byTerm[prompt], `multiple choice shows the French word: ${prompt}`);
       await page.locator('.choice', { hasText: byTerm[prompt] }).first().click();
       await page.waitForSelector('.feedback--ok');
-      // A right multiple choice answer shows at once in the progress ("herkend").
-      assert.match(await page.locator('#progressText').innerText(), /\d+ herkend/);
+      // A right multiple choice answer shows at once in the progress ("deels").
+      assert.match(await page.locator('#progressText').innerText(), /\d+ deels/);
     } else {
       const answer = byDef[prompt];
       assert.ok(answer, `typed questions ask the French word: ${prompt}`);

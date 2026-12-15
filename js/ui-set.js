@@ -33,7 +33,7 @@ export async function render(ctx, { id }) {
       <span class="small muted testDate__text" id="testText">${esc(testText)}</span>
     </div>
     ${total ? `<div class="setProgress">
-      <div class="row" style="justify-content:space-between"><span class="small"><b>${mastered} van ${total} gekend</b></span><span class="small muted">${total ? Math.round((mastered / total) * 100) : 0}%</span></div>
+      <div class="row" style="justify-content:space-between"><span class="small"><b>${mastered} van ${total} bekend</b></span><span class="small muted">${total ? Math.round((mastered / total) * 100) : 0}%</span></div>
       <div class="bar bar--big"><span style="width:${total ? (mastered / total) * 100 : 0}%"></span></div>
       <div class="row" style="margin-top:12px">
         ${due ? `<a class="btn" id="reviewBtn" href="#/set/${esc(id)}/herhalen">${icon('calendar', 18)} Herhaal ${due} ${due === 1 ? 'woord' : 'woorden'} van vandaag</a>` : ''}

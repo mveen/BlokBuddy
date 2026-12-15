@@ -68,13 +68,13 @@ function tile(set, progress) {
   const due = dueCards(set, progress).length;
   const test = testStatus(set, progress);
   const status = !total ? 'Nog geen kaarten'
-    : mastered === total ? 'Alles gekend!'
-      : mastered ? `${mastered} van ${total} gekend` : 'Nog niet begonnen';
+    : mastered === total ? 'Alles bekend!'
+      : mastered ? `${mastered} van ${total} bekend` : 'Nog niet begonnen';
   return `<a class="setTile" href="#/set/${esc(set.id)}" data-set="${esc(set.id)}">
     <div class="row" style="justify-content:space-between"><span class="row" style="gap:4px"><span class="tag">${esc(set.subject)}</span>${test ? `<span class="tag tag--test">Toets ${esc(daysText(test.daysLeft))}</span>` : ''}</span>${due ? `<span class="tag tag--due">${icon('calendar', 14)} ${due} herhalen</span>` : ''}</div>
     <div class="setTile__title">${esc(set.title)}</div>
     <div class="muted small">${total} ${total === 1 ? 'kaart' : 'kaarten'}</div>
-    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${pct}% gekend"><span style="width:${pct}%"></span></div>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${pct}% bekend"><span style="width:${pct}%"></span></div>
     <div class="setTile__foot"><span class="small">${esc(status)}</span><span class="setTile__go">${mastered && mastered < total ? 'Verder leren' : mastered === total && total ? 'Bekijk' : 'Begin'} →</span></div>
   </a>`;
 }
