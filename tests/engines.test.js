@@ -215,3 +215,17 @@ test('learn warmup: multiple choice the other way round (recognise), then typed 
   startRound(plain);
   assert.equal(nextQuestion(plain).answerSide, 'term');
 });
+
+test('learn: a new round starts with the recognised cards (stage 1), then new ones', () => {
+  const many = Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, term: `mot${i}`, def: `woord${i}` }));
+  const stages = Object.fromEntries(many.slice(30).map(c => [c.id, 1])); // 10 recognised
+  const s = createLearnSession(many, { stages, rnd: seeded(11) });
+  startRound(s);
+  assert.equal(s.roundCards.length, ROUND_SIZE);
+  assert.ok(s.roundCards.every(c => s.stage[c.id] === 1), 'all 7 are recognised cards');
+  // Fewer recognised than a round: the rest is new.
+  const s2 = createLearnSession(many, { stages: { m0: 1, m1: 2 }, rnd: seeded(3) });
+  startRound(s2);
+  assert.equal(s2.roundCards[0].id, 'm0');
+  assert.ok(!s2.roundCards.some(c => c.id === 'm1'), 'gekend cards are not asked');
+});
