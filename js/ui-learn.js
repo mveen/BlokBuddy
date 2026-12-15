@@ -89,9 +89,9 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
   const header = () => {
     const done = masteredCount(session), half = familiarCount(session), total = session.cards.length;
     const pct = n => (total ? (n / total) * 100 : 0);
-    const text = review ? `${done}/${total} herhaald` : `${half ? `<b class="halfDot">${half} herkend</b> · ` : ''}${done}/${total} gekend`;
+    const text = review ? `${done}/${total} herhaald` : `${half ? `<b class="halfDot">${half} deels</b> · ` : ''}${done}/${total} bekend`;
     return `<div class="progress">
-      <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="${done} van ${total} ${review ? 'herhaald' : 'gekend'}${half ? `, ${half} herkend` : ''}">
+      <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="${done} van ${total} ${review ? 'herhaald' : 'bekend'}${half ? `, ${half} deels` : ''}">
         <div class="bar bar--two"><span style="width:${pct(done)}%"></span><span class="bar__half" style="width:${pct(half)}%"></span></div>
         <span class="track__bubble" style="left:${pct(done)}%">${done}</span>
         <span class="track__end">${total}</span>
@@ -240,7 +240,7 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
     const fb = ctx.main.querySelector('#feedback');
     if (correct) {
       const note = hinted ? 'Met een hint: deze komt nog een keer terug.'
-        : q.type === 'choice' && stage < 2 ? 'Straks typ je dit woord zelf; dan telt hij als gekend.' : '';
+        : q.type === 'choice' && stage < 2 ? 'Straks typ je dit woord zelf; dan telt hij als bekend.' : '';
       fb.innerHTML = `<div class="feedback feedback--ok" role="status"><div class="feedback__title">✓ ${esc(praise())}</div>${note ? `<div class="small">${esc(note)}</div>` : ''}</div>`;
       const t = setTimeout(drawQuestion, note ? 1500 : 900);
       setKeyHandler(e => { if (e.key === 'Enter') { clearTimeout(t); e.preventDefault(); drawQuestion(); } });
@@ -410,20 +410,20 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
     const pctHalf = (s.familiar / s.total) * 100;
     // Only recognised (multiple choice), nothing typed yet: say what comes next.
     const typedNone = !review && session.roundCards.every(c => session.stage[c.id] < 2);
-    const title = typedNone && !s.wrong ? 'Goed herkend! Volgende ronde typ je ze zelf.'
+    const title = typedNone && !s.wrong ? 'Goed gekozen! Volgende ronde typ je ze zelf.'
       : !s.wrong ? 'Geweldig, alles in één keer goed!' : s.wrong <= 2 ? 'Goed bezig, je gaat vooruit!' : 'Lekker geoefend, de lastige komen terug.';
     const mark = c => (session.stage[c.id] >= 2
-      ? `<span class="okDot" title="Gekend">${icon('check', 18)}</span>`
+      ? `<span class="okDot" title="Bekend">${icon('check', 18)}</span>`
       : session.stage[c.id] === 1 && !review
-        ? `<span class="halfDot halfDot--icon" title="Herkend: straks zelf typen">${icon('eye', 18)}</span>`
+        ? `<span class="halfDot halfDot--icon" title="Deels: straks zelf typen">${icon('eye', 18)}</span>`
         : `<span class="againDot" title="Komt terug">${icon('repeat', 18)}</span>`);
     ctx.main.innerHTML = `${bar()}
       <div class="panel result">
         <p class="eyebrow">Ronde ${s.round} klaar</p>
         <h1>${esc(title)}</h1>
-        <div class="totalProgress"><div class="row" style="justify-content:space-between"><span class="small"><b>Totale voortgang</b></span><span class="small"><b>${pct}%</b> · ${s.mastered} van ${s.total} ${review ? 'herhaald' : 'gekend'}${s.familiar && !review ? ` · <b class="halfDot">${s.familiar} herkend</b>` : ''}</span></div>
+        <div class="totalProgress"><div class="row" style="justify-content:space-between"><span class="small"><b>Totale voortgang</b></span><span class="small"><b>${pct}%</b> · ${s.mastered} van ${s.total} ${review ? 'herhaald' : 'bekend'}${s.familiar && !review ? ` · <b class="halfDot">${s.familiar} deels</b>` : ''}</span></div>
           <div class="bar bar--big bar--two"><span style="width:${pct}%"></span>${review ? '' : `<span class="bar__half" style="width:${pctHalf}%"></span>`}</div>
-          ${review ? '' : `<p class="small muted legend">${icon('eye', 14)} <b>Herkend</b> = goed gekozen bij meerkeuze. ${icon('check', 14)} <b>Gekend</b> = zelf goed getypt. Een woord telt pas als gekend als je het zelf typt.</p>`}</div>
+          ${review ? '' : `<p class="small muted legend">${icon('eye', 14)} <b>Deels</b> = goed gekozen bij meerkeuze. ${icon('check', 14)} <b>Bekend</b> = zelf goed getypt. Een woord telt pas als bekend als je het zelf typt.</p>`}</div>
         <h2 class="small muted" style="text-align:left;margin:18px 0 8px">Woorden van deze ronde</h2>
         <ul class="termList" style="text-align:left;margin:0 0 16px">${session.roundCards.map(c => `<li class="termRow">
           <div class="termRow__t">${mark(c)} ${esc(c.term)}</div>
