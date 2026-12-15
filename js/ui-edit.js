@@ -3,7 +3,7 @@
 // checking first; only ticked rows are added.
 import { icon } from './icons.js';
 import { esc, toast, saveSoon } from './ui-common.js';
-import { SUBJECTS, LANGUAGES, SUBJECT_LANG, newSet, newCard, cleanSet, langLabel } from './sets.js';
+import { SUBJECTS, LANGUAGES, SUBJECT_LANG, newSet, newCard, cleanSet, langLabel, normalizeProgress } from './sets.js';
 import { parseText, looksLikeNoise } from './parse-pairs.js';
 
 export async function render(ctx, { id, isNew, openImport }) {
@@ -19,6 +19,7 @@ export async function render(ctx, { id, isNew, openImport }) {
   }
   let dirty = false;
   let review = []; // imported rows waiting to be checked
+  const markHard = new Set(); // ids of imported cards the pupil marked as lastig
   let photos = [];  // [{ file, url, rotation }]
   let onPaste = null;
   const pasteListener = e => onPaste?.(e);
@@ -47,6 +48,10 @@ export async function render(ctx, { id, isNew, openImport }) {
               <option value="1" ${set.caseSensitive ? 'selected' : ''}>Moeten kloppen</option>
             </select>
           </div>
+        </div>
+        <div class="field">
+          <label for="testDateEdit">Toetsdatum <span class="muted small">(mag leeg)</span></label>
+          <input type="date" class="input input--date" id="testDateEdit" value="${esc(set.testDate ?? '')}">
         </div>
         <div class="grid2">
           <div class="field">
@@ -85,7 +90,11 @@ export async function render(ctx, { id, isNew, openImport }) {
       <span class="editRow__n">${i + 1}</span>
       <input class="input" data-field="term" data-lang="${esc(set.termLang)}" value="${esc(c.term)}" placeholder="${esc(langLabel(set.termLang))}" aria-label="Woord ${i + 1}" autocapitalize="none" spellcheck="false" lang="${esc(set.termLang)}">
       <input class="input" data-field="def" data-lang="${esc(set.defLang)}" value="${esc(c.def)}" placeholder="${esc(langLabel(set.defLang))}" aria-label="Vertaling ${i + 1}" autocapitalize="none" spellcheck="false" lang="${esc(set.defLang)}">
-      <button type="button" class="iconBtn editRow__del" data-del aria-label="Kaart ${i + 1} verwijderen" title="Verwijderen">✕</button>
+      <span class="editRow__acts">
+        <button type="button" class="iconBtn ${c.memo ? 'on' : ''}" data-memo aria-label="Ezelsbruggetje bij kaart ${i + 1}" title="Ezelsbruggetje">${icon('bulb', 18)}</button>
+        <button type="button" class="iconBtn editRow__del" data-del aria-label="Kaart ${i + 1} verwijderen" title="Verwijderen">✕</button>
+      </span>
+      <input class="input editRow__memo" data-field="memo" value="${esc(c.memo ?? '')}" maxlength="200" placeholder="Ezelsbruggetje of eigen woorden" aria-label="Ezelsbruggetje bij kaart ${i + 1}" ${c.memo ? '' : 'hidden'}>
     </div>`;
   const drawRows = () => {
     rowsEl.innerHTML = set.cards.map(rowHtml).join('');
@@ -106,6 +115,13 @@ export async function render(ctx, { id, isNew, openImport }) {
     updateCount();
   });
   rowsEl.addEventListener('click', e => {
+    const memoBtn = e.target.closest('[data-memo]');
+    if (memoBtn) {
+      const memo = memoBtn.closest('.editRow').querySelector('[data-field="memo"]');
+      memo.hidden = false;
+      memo.focus();
+      return;
+    }
     if (!e.target.closest('[data-del]')) return;
     const id = e.target.closest('.editRow').dataset.id;
     set.cards = set.cards.filter(c => c.id !== id);
@@ -149,6 +165,10 @@ export async function render(ctx, { id, isNew, openImport }) {
   });
   form.termLang.addEventListener('change', () => { set.termLang = form.termLang.value; dirty = true; drawRows(); });
   form.defLang.addEventListener('change', () => { set.defLang = form.defLang.value; dirty = true; drawRows(); });
+  form.testDateEdit.addEventListener('change', () => {
+    if (form.testDateEdit.value) set.testDate = form.testDateEdit.value; else delete set.testDate;
+    dirty = true;
+  });
   form.caseSensitive.addEventListener('change', () => { set.caseSensitive = form.caseSensitive.value === '1'; dirty = true; });
 
   // ---- Import ----------------------------------------------------------------
@@ -259,7 +279,8 @@ export async function render(ctx, { id, isNew, openImport }) {
     if (!review.length) { box.innerHTML = ''; return; }
     box.innerHTML = `
       <h2>Controleren <span class="muted small">(${review.length} regels)</span></h2>
-      <p class="muted small">Verbeter wat niet klopt. Alleen aangevinkte regels worden toegevoegd.</p>
+      <p class="muted small">Loop elk woord na: klopt het, ook de accenten? Verbeter wat niet klopt. Alleen aangevinkte regels worden toegevoegd.</p>
+      <p class="muted small">Tik op ☆ bij woorden die je lastig vindt. Die kun je daarna apart oefenen.</p>
       <div class="row" style="margin-bottom:8px">
         <button type="button" class="btn btn--ghost btn--small" id="swapAll">⇄ Woord en vertaling wisselen</button>
       </div>
@@ -268,6 +289,7 @@ export async function render(ctx, { id, isNew, openImport }) {
           <input type="checkbox" data-check ${r.ok ? 'checked' : ''} aria-label="Regel ${i + 1} toevoegen" style="width:22px;height:22px">
           <input class="input" data-rf="term" data-lang="${esc(set.termLang)}" value="${esc(r.term)}" aria-label="Woord" autocapitalize="none" spellcheck="false">
           <input class="input" data-rf="def" data-lang="${esc(set.defLang)}" value="${esc(r.def)}" aria-label="Vertaling" autocapitalize="none" spellcheck="false">
+          <button type="button" class="iconBtn ${r.hard ? 'on' : ''}" data-star aria-pressed="${r.hard ? 'true' : 'false'}" aria-label="Regel ${i + 1} lastig" title="Lastig">${r.hard ? '★' : '☆'}</button>
         </div>`).join('')}
       </div>
       <div class="row row--end" style="margin-top:10px">
@@ -290,6 +312,15 @@ export async function render(ctx, { id, isNew, openImport }) {
       r.ok = e.target.checked; r.touched = true;
       row.classList.toggle('unchecked', !r.ok);
     });
+    rows.addEventListener('click', e => {
+      const b = e.target.closest('[data-star]');
+      if (!b) return;
+      const r = review[+b.closest('.editRow').dataset.i];
+      r.hard = !r.hard;
+      b.classList.toggle('on', r.hard);
+      b.textContent = r.hard ? '★' : '☆';
+      b.setAttribute('aria-pressed', r.hard ? 'true' : 'false');
+    });
     box.querySelector('#swapAll').addEventListener('click', () => {
       review = review.map(r => ({ ...r, term: r.def, def: r.term }));
       drawReview();
@@ -298,7 +329,8 @@ export async function render(ctx, { id, isNew, openImport }) {
       const chosen = review.filter(r => r.ok && r.term.trim() && r.def.trim());
       if (!chosen.length) { toast('Vink eerst regels aan met een woord en een vertaling.', { bad: true }); return; }
       set.cards = set.cards.filter(c => c.term.trim() || c.def.trim());
-      set.cards.push(...chosen.map(r => newCard(r.term.trim(), r.def.trim())), newCard());
+      const added = chosen.map(r => { const c = newCard(r.term.trim(), r.def.trim()); if (r.hard) markHard.add(c.id); return c; });
+      set.cards.push(...added, newCard());
       dirty = true;
       drawRows();
       importPanel.hidden = true;
@@ -324,6 +356,14 @@ export async function render(ctx, { id, isNew, openImport }) {
     try {
       const r = await saveSoon(ctx.store.saveSet(ctx.user.uid, clean));
       dirty = false;
+      // Imported words marked as lastig: into the progress of this set.
+      const hardIds = clean.cards.map(c => c.id).filter(cid => markHard.has(cid));
+      if (hardIds.length) {
+        const progress = normalizeProgress(await ctx.store.getProgress(ctx.user.uid, clean.id).catch(() => null), clean);
+        for (const cid of hardIds) progress.hard[cid] = true;
+        await saveSoon(ctx.store.saveProgress(ctx.user.uid, clean.id, progress));
+        markHard.clear();
+      }
       sessionStorage.setItem('lastSubject', clean.subject);
       toast(dropped ? `Opgeslagen. ${dropped} kaart(en) zonder vertaling zijn weggelaten.` : (r === 'later' ? 'Opgeslagen op dit apparaat; wordt verstuurd zodra er internet is.' : 'Opgeslagen'));
       ctx.go(`#/set/${clean.id}`);

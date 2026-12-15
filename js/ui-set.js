@@ -1,8 +1,8 @@
 // One set: the three ways to study, the list of cards, edit and delete.
 import { icon } from './icons.js';
 import { esc, speakButton, wireSpeak, twoStep, toast, saveSoon, canSpeak } from './ui-common.js';
-import { dueCards } from './review.js';
-import { normalizeProgress, progressSummary, langLabel } from './sets.js';
+import { dueCards, testStatus, daysText, dayOf } from './review.js';
+import { normalizeProgress, progressSummary, langLabel, cleanSet } from './sets.js';
 import { formatMark } from './test-engine.js';
 
 export async function loadSet(ctx, id) {
@@ -18,10 +18,20 @@ export async function render(ctx, { id }) {
   const last = progress.lastTest;
   const due = dueCards(set, progress).length;
   const hideDefs = sessionStorage.getItem('hideDefs') === '1';
+  const test = testStatus(set, progress);
+  const testText = !set.testDate ? 'Vul in wanneer de toets is; dan komen de woorden vaker terug.'
+    : !test ? 'Deze toets is geweest.'
+      : `Toets ${daysText(test.daysLeft)}. ${test.toLearn ? `Nog ${test.toLearn} ${test.toLearn === 1 ? 'woord' : 'woorden'} leren.` : 'Alles geleerd, blijf herhalen.'}`;
   ctx.main.innerHTML = `
     <a class="linkBtn" href="#/">← Mijn sets</a>
     <h1>${esc(set.title)}</h1>
     <p class="muted small"><span class="tag">${esc(set.subject)}</span> ${total} kaarten · ${esc(langLabel(set.termLang))} – ${esc(langLabel(set.defLang))}${last ? ` · laatste toets: ${esc(formatMark(last.mark))}` : ''}</p>
+    <div class="testDate">
+      <label for="testDate"><b>Toetsdatum</b></label>
+      <input type="date" class="input input--date" id="testDate" value="${esc(set.testDate ?? '')}" min="${esc(dayOf())}">
+      ${set.testDate ? '<button type="button" class="linkBtn" id="clearTest">Wissen</button>' : ''}
+      <span class="small muted testDate__text" id="testText">${esc(testText)}</span>
+    </div>
     ${total ? `<div class="setProgress">
       <div class="row" style="justify-content:space-between"><span class="small"><b>${mastered} van ${total} gekend</b></span><span class="small muted">${total ? Math.round((mastered / total) * 100) : 0}%</span></div>
       <div class="bar bar--big"><span style="width:${total ? (mastered / total) * 100 : 0}%"></span></div>
@@ -45,7 +55,7 @@ export async function render(ctx, { id }) {
     ${hideDefs ? '<p class="muted small" style="margin:0 0 8px">Tik op een vertaling om te spieken.</p>' : ''}
     <ul class="termList${hideDefs ? ' termList--hidden' : ''}">
       ${set.cards.map(c => `<li class="termRow">
-        <div class="termRow__t">${esc(c.term)}</div>
+        <div class="termRow__t">${esc(c.term)}${c.memo ? `<div class="termRow__memo small muted">${icon('bulb', 14)} ${esc(c.memo)}</div>` : ''}</div>
         <div class="termRow__d" ${hideDefs ? 'tabindex="0" role="button" aria-label="Toon vertaling"' : ''}>${esc(c.def)}</div>
         <div class="termRow__actions row" style="flex-wrap:nowrap;gap:0">
           ${speakButton(c.term, set.termLang)}
@@ -58,6 +68,20 @@ export async function render(ctx, { id }) {
       ${mastered || hard ? '<button type="button" class="btn btn--ghost btn--small" id="resetProgress">Voortgang wissen</button>' : ''}
     </div>`;
   wireSpeak(ctx.main);
+  // The test date is saved at once (an optional field of the set).
+  const saveTestDate = async value => {
+    const copy = JSON.parse(JSON.stringify(set));
+    if (value) copy.testDate = value; else delete copy.testDate;
+    await saveSoon(ctx.store.saveSet(ctx.user.uid, cleanSet(copy).set));
+    toast(value ? 'Toetsdatum opgeslagen' : 'Toetsdatum gewist');
+    render(ctx, { id });
+  };
+  const dateInput = ctx.main.querySelector('#testDate');
+  dateInput.addEventListener('change', () => {
+    if (dateInput.value && !/^\d{4}-\d{2}-\d{2}$/.test(dateInput.value)) return;
+    if ((dateInput.value || '') !== (set.testDate ?? '')) saveTestDate(dateInput.value);
+  });
+  ctx.main.querySelector('#clearTest')?.addEventListener('click', () => saveTestDate(''));
   ctx.main.querySelector('#hideDefs').addEventListener('click', () => {
     sessionStorage.setItem('hideDefs', hideDefs ? '0' : '1');
     render(ctx, { id });

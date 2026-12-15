@@ -191,3 +191,27 @@ test('test: one card left for match becomes a typed question', () => {
   const total = mixed.reduce((a, q) => a + (q.type === 'match' ? q.items.length : 1), 0);
   assert.equal(total, 5);
 });
+
+test('learn warmup: multiple choice the other way round (recognise), then typed the asked way', () => {
+  const s = createLearnSession(cards, { direction: 'term', warmup: true, rnd: seeded(7) });
+  startRound(s);
+  const q1 = nextQuestion(s);
+  assert.equal(q1.type, 'choice');
+  assert.equal(q1.answerSide, 'def', 'pick the Dutch meaning of the French word');
+  assert.ok(q1.prompt.startsWith('mot'));
+  assert.ok(q1.choices.includes(q1.answer) && q1.choices.every(c => c.startsWith('woord')));
+  answerCurrent(s, true);
+  // Later in the session the same card is typed in the asked direction (French).
+  let typed = null;
+  for (let guard = 0; guard < 50 && !typed; guard++) {
+    const q = nextQuestion(s);
+    if (!q) { startRound(s); continue; }
+    if (q.type === 'written') typed = q; else answerCurrent(s, true);
+  }
+  assert.equal(typed.answerSide, 'term');
+  // No warmup with "door elkaar", and not without the option.
+  assert.equal(createLearnSession(cards, { direction: 'mixed', warmup: true }).warmup, false);
+  const plain = createLearnSession(cards, { direction: 'term', rnd: seeded(7) });
+  startRound(plain);
+  assert.equal(nextQuestion(plain).answerSide, 'term');
+});

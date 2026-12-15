@@ -16,10 +16,22 @@ import { icon } from './icons.js';
 
 export const APP_VERSION = '1.0.0';
 
+// "Alles herhalen": go to the first set with words to repeat today.
+const reviewAll = {
+  async render(ctx) {
+    const next = await learnView.nextSetToReview(ctx);
+    if (next) { location.replace(`#/set/${next.set.id}/herhalen/alles`); return; }
+    ctx.main.innerHTML = `<div class="panel result"><h1>Niets te herhalen vandaag</h1>
+      <p class="muted">Alles is herhaald. Morgen komen er weer woorden terug.</p>
+      <a class="btn" href="#/">Naar mijn sets</a></div>`;
+  },
+};
+
 const routes = [
   [/^#?\/?$/, home],
   [/^#\/nieuw$/, edit, () => ({ isNew: true })],
   [/^#\/stemmen$/, voicesView],
+  [/^#\/herhalen$/, reviewAll],
   [/^#\/nieuw\/foto$/, edit, () => ({ isNew: true, openImport: 'photo' })],
   [/^#\/set\/([\w-]+)$/, setView, m => ({ id: m[1] })],
   [/^#\/set\/([\w-]+)\/bewerken$/, edit, m => ({ id: m[1] })],
@@ -28,6 +40,7 @@ const routes = [
   [/^#\/set\/([\w-]+)\/typen$/, learnView, m => ({ id: m[1], typeOnly: true })],
   [/^#\/set\/([\w-]+)\/luisteren$/, learnView, m => ({ id: m[1], typeOnly: true, listen: true })],
   [/^#\/set\/([\w-]+)\/herhalen$/, learnView, m => ({ id: m[1], typeOnly: true, review: true })],
+  [/^#\/set\/([\w-]+)\/herhalen\/alles$/, learnView, m => ({ id: m[1], typeOnly: true, review: true, all: true })],
   [/^#\/set\/([\w-]+)\/toets$/, testView, m => ({ id: m[1] })],
 ];
 

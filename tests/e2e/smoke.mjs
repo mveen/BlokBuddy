@@ -88,10 +88,14 @@ async function run(browserType, name, viewport, opts = {}) {
   await page.waitForSelector('#reviewRows');
   assert.equal(await page.locator('#reviewRows .editRow').count(), 4);
   assert.equal(await page.locator('#reviewRows [data-check]:checked').count(), 3);
+  // Mark an imported word as lastig while checking the list.
+  await page.locator('#reviewRows [data-star]').first().click();
+  assert.equal(await page.locator('#reviewRows [data-star]').first().getAttribute('aria-pressed'), 'true');
   await page.click('#addReviewed');
   await page.click('#saveBtn');
   await page.waitForSelector('.modes');
   assert.equal(await page.locator('.termRow').count(), 5);
+  assert.match(await page.locator('.tag--warn').innerText(), /1 lastig/, 'the starred import is lastig');
   const setUrl = page.url();
 
   step('flashcards');
@@ -132,14 +136,16 @@ async function run(browserType, name, viewport, opts = {}) {
     if (await page.locator('text=Je kent ze allemaal').count()) break;
     if (await page.locator('#nextRound').count()) { await page.click('#nextRound'); continue; }
     const prompt = (await page.locator('.question__prompt span').first().innerText()).trim();
-    const answer = byDef[prompt];
-    assert.ok(answer, `unknown prompt ${prompt}`);
     if (await page.locator('.choice').count()) {
-      await page.locator('.choice', { hasText: answer }).first().click();
+      // Multiple choice goes the other way round first (recognise the French word).
+      assert.ok(byTerm[prompt], `multiple choice shows the French word: ${prompt}`);
+      await page.locator('.choice', { hasText: byTerm[prompt] }).first().click();
       await page.waitForSelector('.feedback--ok');
       // A right multiple choice answer shows at once in the progress ("bijna").
       assert.match(await page.locator('#progressText').innerText(), /\d+ bijna/);
     } else {
+      const answer = byDef[prompt];
+      assert.ok(answer, `typed questions ask the French word: ${prompt}`);
       if (!sawAccentFeedback && /[éçœê]/.test(answer)) {
         // First a wrong accent: must be wrong, with the accent hint.
         await page.fill('#answer', answer.normalize('NFD').replace(/[̀-ͯ]/g, '').replace('œ', 'oe'));
@@ -266,6 +272,47 @@ async function run(browserType, name, viewport, opts = {}) {
   assert.match(await page.locator('#reviewBtn').innerText(), /1 woord/);
   await page.goto(setUrl);
   await page.waitForSelector('.modes');
+
+  step('toetsdatum: the test in 4 days, shown on the set page and at home');
+  const dayIn = n => page.evaluate(k => { const d = new Date(Date.now() + k * 86400000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }, n);
+  await page.fill('#testDate', await dayIn(4));
+  await page.waitForSelector('#testText:has-text("Toets over 4 dagen")');
+  await page.reload();
+  await page.waitForSelector('#clearTest');
+  assert.equal(await page.inputValue('#testDate'), await dayIn(4), 'test date kept');
+  await page.goto(BASE + '#/');
+  await page.waitForSelector('.today');
+  assert.match(await page.innerText('.today'), /Vandaag herhalen: 1 woord/);
+  assert.match(await page.innerText('.today'), /Toets over 4 dagen/);
+
+  step('alles herhalen, with an own ezelsbruggetje after a mistake');
+  await page.click('#reviewAll');
+  await page.waitForSelector('#answer');
+  assert.equal(await page.locator('#start').count(), 0, 'Alles herhalen starts right away');
+  const rPrompt = (await page.locator('.question__prompt span').first().innerText()).trim();
+  const rAnswer = byDef[rPrompt] ?? byTerm[rPrompt];
+  await page.fill('#answer', 'fout');
+  await page.press('#answer', 'Enter');
+  await page.click('#addMemo');
+  await page.fill('#memoInput', 'denk aan een ezel');
+  await page.press('#memoInput', 'Enter');
+  await page.waitForSelector('.memo:has-text("denk aan een ezel")');
+  assert.equal(await page.locator('.feedback--bad').count(), 1, 'still on the same question');
+  await page.fill('#retype', rAnswer);
+  await page.press('#retype', 'Enter');
+  await page.waitForSelector('#answer');
+  await page.fill('#answer', rAnswer);
+  await page.press('#answer', 'Enter');
+  await page.waitForSelector('text=Alles herhaald voor vandaag');
+  await page.goto(setUrl);
+  await page.waitForSelector('.termRow__memo:has-text("denk aan een ezel")');
+
+  step('with the test coming, the known words come back sooner (FSRS + test date)');
+  // Without a test date only the wrong word would come back tomorrow; now all 5 do.
+  await page.clock.setFixedTime(Date.now() + 4 * 86400000);
+  await page.reload();
+  await page.waitForSelector('#reviewBtn');
+  assert.match(await page.locator('#reviewBtn').innerText(), /5 woorden/);
 
   step('test');
   await page.click('a.mode[href$="/toets"]');

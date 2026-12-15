@@ -129,14 +129,18 @@ textarea.input { min-height: 140px; resize: vertical; }
 .editRow { background: var(--card); border-radius: var(--radius-sm); box-shadow: var(--shadow); padding: 8px; display: grid; grid-template-columns: 28px 1fr 1fr auto; gap: 8px; align-items: center; }
 .editRow__n { color: var(--text-2); font-size: .85rem; text-align: center; }
 .editRow.unchecked { opacity: .55; }
-.editRow--review { grid-template-columns: 28px 1fr 1fr; }
+.editRow--review { grid-template-columns: 28px 1fr 1fr auto; }
+.editRow__acts { display: flex; gap: 0; align-items: center; }
+.editRow__memo { grid-column: 2 / -1; font-size: .92rem; }
+.editRow [data-memo].on { color: var(--accent); }
 @media (max-width: 560px) {
   .editRow { grid-template-columns: 24px 1fr auto; }
   .editRow [data-field="def"] { grid-column: 2; }
-  .editRow__del { grid-row: 1 / span 2; grid-column: 3; }
-  .editRow--review { grid-template-columns: 24px 1fr; }
+  .editRow__acts { grid-row: 1 / span 2; grid-column: 3; flex-direction: column; }
+  .editRow--review { grid-template-columns: 24px 1fr auto; }
   .editRow--review [data-check] { grid-row: 1 / span 2; }
   .editRow--review [data-rf="def"] { grid-column: 2; }
+  .editRow--review [data-star] { grid-row: 1 / span 2; grid-column: 3; }
 }
 .stickyActions { position: sticky; bottom: 0; background: linear-gradient(transparent, var(--bg) 30%); padding: 16px 0 12px; display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 
@@ -391,3 +395,22 @@ body:has(.nextBar:not([hidden])) .toast { bottom: 96px; }
 .okDot .icon, .againDot .icon { display: inline-block; }
 body:has(.nextBar:not([hidden])) main { padding-bottom: 160px; }
 @media (max-width: 480px) { .accentInline .accentKey { min-width: 32px; padding: 0 4px; } .accentInline { gap: 3px; } }
+
+/* Slimmer herhalen (2026-12-15): test date, today panel, ezelsbruggetjes, effort note */
+.today { display: grid; gap: 10px; margin-bottom: 16px; }
+.today__row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.today__test { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--soft); color: inherit; text-decoration: none; }
+.today__test:hover { background: var(--accent-soft); }
+.tag--test { background: var(--accent-soft); white-space: nowrap; }
+.testDate { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 4px 0 14px; }
+.input--date { width: auto; max-width: 190px; }
+.testDate__text { flex-basis: 100%; }
+@media (min-width: 620px) { .testDate__text { flex-basis: auto; } }
+.termRow__memo { margin-top: 2px; font-weight: 400; display: flex; gap: 4px; align-items: center; }
+.memo { margin-top: 10px; padding: 8px 12px; border-radius: 10px; background: var(--soft); display: flex; gap: 6px; align-items: flex-start; }
+.memo--add { background: none; padding: 0 0; }
+.memo--add .linkBtn { display: inline-flex; gap: 4px; align-items: center; }
+.memoForm { width: 100%; display: grid; gap: 6px; }
+.memoForm .row { gap: 8px; }
+.flash__memo { display: flex; gap: 6px; align-items: center; justify-content: center; margin-top: 14px; font-size: .95rem; font-weight: 400; color: var(--text-2); }
+.effort { background: var(--ok-soft); border-radius: 10px; padding: 8px 12px; text-align: left; }

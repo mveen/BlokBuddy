@@ -1,5 +1,5 @@
 // Sets (a list of cards) and progress. Pure functions, no DOM.
-import { cleanEntry } from './review.js';
+import { cleanEntry, isDay } from './review.js';
 
 export const SUBJECTS = ['Frans', 'Engels', 'Duits', 'Spaans', 'Nederlands', 'Aardrijkskunde', 'Geschiedenis', 'Biologie', 'Overig'];
 
@@ -46,6 +46,8 @@ export function newCard(term = '', def = '') {
 function clip(s) { return String(s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT); }
 
 // Cleans a set before saving: trims, drops empty rows, keeps known fields only.
+// Optional fields (2026-12-15): set.testDate 'YYYY-MM-DD' (the day of the test) and
+// card.memo (an own ezelsbruggetje or the answer in own words).
 // Returns { set, dropped } where dropped = rows that had only one side filled in.
 export function cleanSet(set) {
   let dropped = 0;
@@ -54,7 +56,8 @@ export function cleanSet(set) {
     const term = clip(c.term), def = clip(c.def);
     if (!term && !def) continue;
     if (!term || !def) { dropped++; continue; }
-    cards.push({ id: c.id || newId('c'), term, def });
+    const memo = clip(c.memo);
+    cards.push(memo ? { id: c.id || newId('c'), term, def, memo } : { id: c.id || newId('c'), term, def });
   }
   return {
     set: {
@@ -65,6 +68,7 @@ export function cleanSet(set) {
       defLang: LANGUAGES[set.defLang] ? set.defLang : 'nl',
       caseSensitive: Boolean(set.caseSensitive),
       cards: cards.slice(0, MAX_CARDS),
+      ...(isDay(set.testDate) ? { testDate: set.testDate } : {}),
       createdAt: set.createdAt ?? Date.now(),
       updatedAt: Date.now(),
     },
