@@ -298,6 +298,22 @@ async function run(browserType, name, viewport, opts = {}) {
   const rAnswer = byDef[rPrompt] ?? byTerm[rPrompt];
   await page.fill('#answer', 'fout');
   await page.press('#answer', 'Enter');
+  // The ezelsbruggetje is optional: an empty Bewaar, Escape, "Laat maar" or clicking
+  // the retype field closes it, and you can go on.
+  await page.click('#addMemo');
+  await page.press('#memoInput', 'Enter');
+  await page.waitForSelector('#addMemo');
+  assert.equal(await page.locator('#memoForm').count(), 0, 'empty Bewaar closes');
+  await page.click('#addMemo');
+  await page.press('#memoInput', 'Escape');
+  await page.waitForSelector('#addMemo');
+  await page.click('#addMemo');
+  await page.click('#memoCancel');
+  await page.waitForSelector('#addMemo');
+  await page.click('#addMemo');
+  await page.click('#retype');
+  await page.waitForSelector('#addMemo');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'retype', 'clicking the retype field works');
   await page.click('#addMemo');
   await page.fill('#memoInput', 'denk aan een ezel');
   await page.press('#memoInput', 'Enter');
