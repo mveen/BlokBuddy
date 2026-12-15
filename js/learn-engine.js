@@ -72,9 +72,12 @@ export function familiarCount(s) { return s.cards.filter(c => s.stage[c.id] === 
 export function isFinished(s) { return s.cards.length > 0 && masteredCount(s) === s.cards.length; }
 
 export function startRound(s) {
-  const open = s.cards.filter(c => s.stage[c.id] < 2);
-  // Cards that are further along first is not needed; keep the set order but shuffle a bit.
-  const pick = shuffle(open, s.rnd).slice(0, ROUND_SIZE);
+  // Cards that were recognised (multiple choice right, stage 1) come first, so they get
+  // typed and become "gekend"; then new cards. In a big set random picking kept
+  // bringing new cards, and almost nothing became "gekend".
+  const half = shuffle(s.cards.filter(c => s.stage[c.id] === 1), s.rnd);
+  const fresh = shuffle(s.cards.filter(c => s.stage[c.id] === 0), s.rnd);
+  const pick = [...half, ...fresh].slice(0, ROUND_SIZE);
   s.round += 1;
   s.roundCards = pick;
   s.queue = [...pick];

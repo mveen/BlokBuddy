@@ -89,9 +89,9 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
   const header = () => {
     const done = masteredCount(session), half = familiarCount(session), total = session.cards.length;
     const pct = n => (total ? (n / total) * 100 : 0);
-    const text = review ? `${done}/${total} herhaald` : `${half ? `<b class="halfDot">${half} bijna</b> · ` : ''}${done}/${total} gekend`;
+    const text = review ? `${done}/${total} herhaald` : `${half ? `<b class="halfDot">${half} herkend</b> · ` : ''}${done}/${total} gekend`;
     return `<div class="progress">
-      <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="${done} van ${total} ${review ? 'herhaald' : 'gekend'}${half ? `, ${half} bijna` : ''}">
+      <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="${done} van ${total} ${review ? 'herhaald' : 'gekend'}${half ? `, ${half} herkend` : ''}">
         <div class="bar bar--two"><span style="width:${pct(done)}%"></span><span class="bar__half" style="width:${pct(half)}%"></span></div>
         <span class="track__bubble" style="left:${pct(done)}%">${done}</span>
         <span class="track__end">${total}</span>
@@ -407,16 +407,26 @@ export async function render(ctx, { id, typeOnly: typeOnlyRoute = false, listen 
     if (isFinished(session)) return drawFinished();
     const s = roundSummary(session);
     const pct = Math.round((s.mastered / s.total) * 100);
-    const title = !s.wrong ? 'Geweldig, alles in één keer goed!' : s.wrong <= 2 ? 'Goed bezig, je gaat vooruit!' : 'Lekker geoefend, de lastige komen terug.';
+    const pctHalf = (s.familiar / s.total) * 100;
+    // Only recognised (multiple choice), nothing typed yet: say what comes next.
+    const typedNone = !review && session.roundCards.every(c => session.stage[c.id] < 2);
+    const title = typedNone && !s.wrong ? 'Goed herkend! Volgende ronde typ je ze zelf.'
+      : !s.wrong ? 'Geweldig, alles in één keer goed!' : s.wrong <= 2 ? 'Goed bezig, je gaat vooruit!' : 'Lekker geoefend, de lastige komen terug.';
+    const mark = c => (session.stage[c.id] >= 2
+      ? `<span class="okDot" title="Gekend">${icon('check', 18)}</span>`
+      : session.stage[c.id] === 1 && !review
+        ? `<span class="halfDot halfDot--icon" title="Herkend: straks zelf typen">${icon('eye', 18)}</span>`
+        : `<span class="againDot" title="Komt terug">${icon('repeat', 18)}</span>`);
     ctx.main.innerHTML = `${bar()}
       <div class="panel result">
         <p class="eyebrow">Ronde ${s.round} klaar</p>
         <h1>${esc(title)}</h1>
-        <div class="totalProgress"><div class="row" style="justify-content:space-between"><span class="small"><b>Totale voortgang</b></span><span class="small"><b>${pct}%</b> · ${s.mastered} van ${s.total} ${review ? 'herhaald' : 'gekend'}${s.familiar ? ` · ${s.familiar} bijna` : ''}</span></div>
-          <div class="bar bar--big"><span style="width:${pct}%"></span></div></div>
+        <div class="totalProgress"><div class="row" style="justify-content:space-between"><span class="small"><b>Totale voortgang</b></span><span class="small"><b>${pct}%</b> · ${s.mastered} van ${s.total} ${review ? 'herhaald' : 'gekend'}${s.familiar && !review ? ` · <b class="halfDot">${s.familiar} herkend</b>` : ''}</span></div>
+          <div class="bar bar--big bar--two"><span style="width:${pct}%"></span>${review ? '' : `<span class="bar__half" style="width:${pctHalf}%"></span>`}</div>
+          ${review ? '' : `<p class="small muted legend">${icon('eye', 14)} <b>Herkend</b> = goed gekozen bij meerkeuze. ${icon('check', 14)} <b>Gekend</b> = zelf goed getypt. Een woord telt pas als gekend als je het zelf typt.</p>`}</div>
         <h2 class="small muted" style="text-align:left;margin:18px 0 8px">Woorden van deze ronde</h2>
         <ul class="termList" style="text-align:left;margin:0 0 16px">${session.roundCards.map(c => `<li class="termRow">
-          <div class="termRow__t">${session.stage[c.id] >= 2 ? `<span class="okDot" title="Gekend">${icon('check', 18)}</span>` : `<span class="againDot" title="Komt terug">${icon('repeat', 18)}</span>`} ${esc(c.term)}</div>
+          <div class="termRow__t">${mark(c)} ${esc(c.term)}</div>
           <div class="termRow__d">${esc(c.def)}</div>
           <div class="termRow__actions row" style="flex-wrap:nowrap;gap:0">${speakButton(c.term, set.termLang)}${starButton(c.id)}</div></li>`).join('')}</ul>
         ${s.wrong ? `<p class="effort small">${s.wrong === 1 ? 'Eén woord wist je nog niet' : `${s.wrong} woorden wist je nog niet`}. Geeft niks: juist de woorden waar je moeite voor doet, blijven beter hangen.</p>` : ''}

@@ -134,15 +134,20 @@ async function run(browserType, name, viewport, opts = {}) {
   while (guard++ < 80) {
     await page.waitForSelector('.question, .result');
     if (await page.locator('text=Je kent ze allemaal').count()) break;
-    if (await page.locator('#nextRound').count()) { await page.click('#nextRound'); continue; }
+    if (await page.locator('#nextRound').count()) {
+      // The round summary explains herkend (multiple choice) and gekend (typed).
+      assert.match(await page.locator('.legend').innerText(), /Herkend.*Gekend/s);
+      await page.click('#nextRound');
+      continue;
+    }
     const prompt = (await page.locator('.question__prompt span').first().innerText()).trim();
     if (await page.locator('.choice').count()) {
       // Multiple choice goes the other way round first (recognise the French word).
       assert.ok(byTerm[prompt], `multiple choice shows the French word: ${prompt}`);
       await page.locator('.choice', { hasText: byTerm[prompt] }).first().click();
       await page.waitForSelector('.feedback--ok');
-      // A right multiple choice answer shows at once in the progress ("bijna").
-      assert.match(await page.locator('#progressText').innerText(), /\d+ bijna/);
+      // A right multiple choice answer shows at once in the progress ("herkend").
+      assert.match(await page.locator('#progressText').innerText(), /\d+ herkend/);
     } else {
       const answer = byDef[prompt];
       assert.ok(answer, `typed questions ask the French word: ${prompt}`);
